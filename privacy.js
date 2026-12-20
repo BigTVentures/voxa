@@ -27,7 +27,10 @@ function whisper(files, bytes, language, run = execFile) {
   validateLocal(files);
   if (!languages.has(language)) throw Error('Unsupported language.');
   return new Promise((resolve, reject) => {
-    const child = run(files.exe, ['-m',files.model,'-l',language,'-f','-','-nt','-np'],
+    // With stdin, recent whisper.cpp builds inherit "-" as the output name
+    // and suppress console segments. Override the base name only. No file
+    // format flags are enabled, so even older CLIs leave no transcript on disk.
+    const child = run(files.exe, ['-m',files.model,'-l',language,'-f','-','-of','voxa-console','-nt','-np'],
       { shell:false, windowsHide:true, timeout:180000, maxBuffer:1024*1024 },
       (err, stdout) => {
         if (err) reject(Error('Local Whisper failed. Check the executable, model and language.'));

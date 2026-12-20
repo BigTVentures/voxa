@@ -36,7 +36,7 @@ app.on('browser-window-created',(_,window)=>{
       assert.equal(await run('window.voxa.enableGroq("test_only_dummy_key_12345",true)'),false);
       await assert.rejects(run('window.voxa.polish("test")'));
       await assert.rejects(run('window.voxa.command("test")'));
-      // No helper is started and no actual key is supplied.
+      // Cloud consent uses only dummy credentials and simulated responses.
       allow=true;
       assert.equal(await run('window.voxa.enableGroq("test_only_dummy_key_12345",false)'),true);
       await assert.rejects(run('window.voxa.polish("test")'));
@@ -62,6 +62,12 @@ app.on('browser-window-created',(_,window)=>{
         const audio=fs.readFileSync(path.join(folder,'jfk.wav')).toString('base64');
         const text=await run('window.voxa.transcribe(Uint8Array.from(atob("'+audio+'"),c=>c.charCodeAt(0)),"en","local")');
         assert.match(text,/your country/i);
+        assert.equal(fs.readdirSync(process.cwd()).some(n=>/^(?:voxa-console|-)\./.test(n)),false);
+        await run('finish('+JSON.stringify(text)+',11,false)');
+        assert.match(await run('document.getElementById("live").textContent'),/your country/i);
+        await run('save()');
+        const data=await safeStorage.decryptStringAsync(fs.readFileSync(path.join(profile,'preferences.enc')));
+        assert.deepEqual(JSON.parse(data.result).hist,[]);
         console.log('PASS real whisper.cpp transcription of public JFK sample');
       }
       assert.equal(requests,0);

@@ -24,6 +24,7 @@ jobs:
       - run: npm test
       - run: npm run helper
       - run: npm run smoke
+        id: smoke
       - name: Check real offline transcription on public sample
         shell: pwsh
         run: |
@@ -44,7 +45,10 @@ jobs:
           $env:VOXA_TEST_DIR = $dir
           npm run smoke
       - run: npm run dist
+        if: ${{ !cancelled() && steps.smoke.outcome == 'success' }}
+        id: package
       - name: Launch the extracted Windows app
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         shell: pwsh
         run: |
           $bundle = Get-ChildItem dist -Filter '*.zip' -File | Select-Object -First 1

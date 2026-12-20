@@ -27,7 +27,7 @@ test('new sessions default to offline processing and never fall back', async () 
 test('local audio uses stdin, literal arguments, and no shell', async () => {
   const result=await whisper(files,wav,'auto',(exe,args,opts,cb)=>{
     assert.equal(exe,files.exe);
-    assert.deepEqual(args,['-m',files.model,'-l','auto','-f','-','-nt','-np']);
+    assert.deepEqual(args,['-m',files.model,'-l','auto','-f','-','-of','voxa-console','-nt','-np']);
     assert.equal(opts.shell,false);
     return {stdin:{on(){},end(data){assert.equal(data,wav);cb(null,'hello\n')}}};
   });
