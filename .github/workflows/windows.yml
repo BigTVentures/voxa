@@ -54,15 +54,40 @@ jobs:
           $bundle = Get-ChildItem dist -Filter '*.zip' -File | Select-Object -First 1
           $dir = Join-Path $env:RUNNER_TEMP 'Voxa App'
           Expand-Archive -LiteralPath $bundle.FullName -DestinationPath $dir
+          # MainWindowTitle ignores hidden windows. Inspect only the new process's own windows.
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          using System.Text;
+          public static class AppWindow {
+            delegate bool Visitor(IntPtr h, IntPtr data);
+            [DllImport("user32.dll")] static extern bool EnumWindows(Visitor callback, IntPtr data);
+            [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int count);
+            public static bool Loaded(uint appId) {
+              bool found = false;
+              EnumWindows((h, data) => {
+                uint pid;
+                GetWindowThreadProcessId(h, out pid);
+                if (pid != appId) return true;
+                var title = new StringBuilder(256);
+                GetWindowText(h, title, title.Capacity);
+                found = title.ToString() == "Voxa Local";
+                return !found;
+              }, IntPtr.Zero);
+              return found;
+            }
+          }
+          '@
           $process = Start-Process -FilePath "$dir/Voxa Local.exe" -PassThru -WindowStyle Hidden
           try {
             for ($i=0; $i -lt 45; $i++) {
               Start-Sleep -Seconds 1
               $process.Refresh()
               if ($process.HasExited) { throw 'App exited early' }
-              if ($process.MainWindowTitle -eq 'Voxa Local') { break }
+              if ([AppWindow]::Loaded($process.Id)) { break }
             }
-            if ($process.MainWindowTitle -ne 'Voxa Local') { throw "Window missing or failed: $($process.MainWindowTitle)" }
+            if (![AppWindow]::Loaded($process.Id)) { throw 'Voxa Local window did not load' }
             Write-Host 'PASS packaged Voxa Local window'
           } finally {
             if (!$process.HasExited) { $process.Kill($true) }
