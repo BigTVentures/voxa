@@ -1,0 +1,66 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+
+async function setup() {
+  const nodes={}, calls=[];
+  for(const [,id] of fs.readFileSync('index.html','utf8').matchAll(/\bid="([^"]+)"/g)){
+    nodes[id]={value:'',style:{},classList:{toggle(){}},options:[],replaceChildren(){},append(){},add(){},
+      getContext:()=>({scale(){},clearRect(){},fillRect(){}})};
+  }
+  const voxa={
+    load:async()=>({files:{},state:{cfg:{engine:'groq',aiClean:true}}}),
+    save:async()=>{},onKey(){},listen:async()=>{},
+    enableGroq:async(key,text)=>{calls.push(['enable',text]);return true},
+    disableGroq:async()=>{calls.push(['disable'])},
+    command:async()=>{calls.push(['command']);return null},
+    polish:async()=>{calls.push(['polish']);return 'test'}
+  };
+  const context=vm.createContext({
+    window:{voxa},navigator:{mediaDevices:{enumerateDevices:async()=>[]}},
+    document:{querySelector:q=>nodes[q.slice(1)],addEventListener(){},createElement:()=>({append(){}})},
+    ResizeObserver:class {observe(){}},Option:class{},devicePixelRatio:1,setInterval(){},console
+  });
+  const run=script=>vm.runInContext(script,context);
+  await run(fs.readFileSync('renderer.js','utf8'));
+  assert.equal(nodes.notice.textContent||'','');
+  return {nodes,calls,run};
+}
+test('startup ignores legacy cloud flags, keeps paste and history persistence off',async()=>{
+  const {nodes,calls,run}=await setup();
+  assert.equal(nodes.privacy.textContent,'Local Whisper');
+  assert.equal(nodes.autoPaste.checked,false);
+  assert.equal(nodes.remember.checked,false);
+  await run("finish('Hey Voxa, write a confidential note',3,true)");
+  assert.equal(calls.length,0);
+  assert.match(nodes.live.textContent,/confidential note/);
+});
+test('Groq audio and text opt-ins are independent and reversible',async()=>{
+  const {nodes,calls,run}=await setup();
+  nodes.groqKey.value='dummy';
+  nodes.aiClean.checked=false;
+  await nodes.enable.onclick();
+  assert.equal(nodes.groqKey.value,'');
+  await run("finish('Hey Voxa, format this',1,true)");
+  assert.deepEqual(calls,[['enable',false]]);
+  await nodes.disable.onclick();
+  nodes.aiClean.checked=true;
+  await nodes.enable.onclick();
+  await run("finish('Hey Voxa, format this',1,true)");
+  assert.equal(calls.at(-1)[0],'command');
+  assert.equal(nodes.notice.textContent,'Command cancelled.');
+  await nodes.disable.onclick();
+  await run("finish('Hey Voxa, back to private notes for this meeting',2,true)");
+  assert.equal(calls.at(-1)[0],'disable');
+  assert.equal(nodes.privacy.textContent,'Local Whisper');
+  assert.equal(nodes.aiClean.checked,false);
+});
+test('microphone conversion yields mono 16 kHz WAV data in memory',async()=>{
+  const {run}=await setup();
+  const {bytes,secs}=run('toWav([new Float32Array(48000)],48000)');
+  assert.equal(secs,1);
+  assert.equal(bytes.length,32044);
+  assert.equal(Buffer.from(bytes).readUInt32LE(24),16000);
+});

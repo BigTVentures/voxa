@@ -1,58 +1,200 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, shell, nativeImage } = require('electron');
-const path = require('path'), fs = require('fs'), os = require('os'), cp = require('child_process');
-if (!app.requestSingleInstanceLock()) { app.quit(); return; }
-let win, tray, quitting = false;
-const procs = new Map(); let pid = 0;
+'use strict';
 
-function show() { if (!win) return; win.show(); win.focus(); }
+const { app, BrowserWindow, Tray, Menu, ipcMain, dialog, clipboard, safeStorage, screen } = require('electron');
+const { spawn } = require('node:child_process');
+const { createInterface } = require('node:readline');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { setTimeout: wait } = require('node:timers/promises');
+const { createEngine, preferences, validateLocal } = require('./privacy');
+
+if (!app.requestSingleInstanceLock()) { app.quit(); return; }
+const engine = createEngine();
+const page = path.join(__dirname, 'index.html');
+const pageURL = pathToFileURL(page).href;
+const icon = path.join(__dirname, 'tray.png');
+const settings = path.join(app.getPath('userData'), 'preferences.enc');
+let win, tray, indicator, keys, pending, files = {}, quitting = false;
+let writes = Promise.resolve();
+let canSave = false;
+
+function show() { win?.show(); win?.focus(); }
 app.on('second-instance', show);
+function trusted(contents) {
+  return !!win && !win.isDestroyed() && contents === win.webContents && contents.getURL() === pageURL;
+}
+function handle(name, action) {
+  ipcMain.handle(name, (event, ...args) => {
+    if (!trusted(event.sender) || event.senderFrame !== win.webContents.mainFrame) throw Error('Untrusted window.');
+    return action(...args);
+  });
+}
+async function confirm(message, detail) {
+  const { response } = await dialog.showMessageBox(win, {
+    type:'question', message, detail, buttons:['Cancel','Allow'], defaultId:0, cancelId:0
+  });
+  return response === 1;
+}
+
+handle('load', async () => {
+  engine.disable();
+  let state = {};
+  try {
+    const encrypted = await fs.readFile(settings);
+    const { result } = await safeStorage.decryptStringAsync(encrypted);
+    const saved = JSON.parse(result);
+    state = preferences(saved);
+    for (const name of ['dict','snips','use']) {
+      if (!Array.isArray(state[name])) state[name] = [];
+    }
+    if (saved.files?.exe) {
+      validateLocal(saved.files);
+      files = saved.files;
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw Error('Could not open encrypted preferences. Existing data was preserved.');
+  }
+  canSave = true;
+  return { state, files };
+});
+function persist(state) {
+  if (!canSave) throw Error('Preferences unavailable.');
+  const data = JSON.stringify({ ...preferences(state), files });
+  writes = writes.catch(() => {}).then(async () => {
+    if (process.platform !== 'win32' || !await safeStorage.isAsyncEncryptionAvailable()) throw Error('Windows encryption is unavailable.');
+    const encrypted = await safeStorage.encryptStringAsync(data);
+    await fs.writeFile(settings + '.new', encrypted);
+    await fs.rename(settings + '.new', settings);
+  });
+  return writes;
+}
+handle('save', persist);
+handle('chooseWhisper', async () => {
+  const choose = async (title, ext) => (await dialog.showOpenDialog(win, {
+    title, properties:['openFile'], filters:[{ name:title, extensions:[ext] }]
+  })).filePaths[0];
+  const exe = await choose('Choose a trusted whisper-cli.exe', 'exe');
+  if (!exe) return files;
+  const model = await choose('Choose a Whisper model', 'bin');
+  if (!model) return files;
+  validateLocal({ exe, model });
+  if (await confirm('Run this local Whisper executable for dictation?', exe + '\nModel: ' + model + '\nOnly use a trusted copy of whisper.cpp.')) {
+    files = { exe, model };
+  }
+  return files;
+});
+
+handle('enableGroq', async (key, text) => {
+  const detail = 'Groq will receive your recordings and language setting.' +
+    (text === true ? ' AI cleanup can also send transcripts, dictionary terms, expanded snippets and instructions. Selected text requires separate confirmation.' : ' AI cleanup and Command Mode will stay off.');
+  if (!await confirm('Use Groq until you switch back or quit?', detail)) return false;
+  engine.enable(key, text);
+  return true;
+});
+handle('disableGroq', () => engine.disable());
+handle('transcribe', (bytes, lang, mode) => engine.transcribe(files, bytes, lang, mode));
+handle('polish', (prompt, big) => engine.chat(prompt, big));
+
+function stopKeys() {
+  const old = keys;
+  keys = null;
+  old?.kill();
+  pending?.(false);
+}
+handle('listen', codes => {
+  if (!Array.isArray(codes) || codes.length > 3 || codes.some(n => !Number.isInteger(n) || n < 1 || n > 254)) {
+    throw Error('Invalid talk key.');
+  }
+  stopKeys();
+  if (!codes.length) return;
+  const bin = path.join(app.isPackaged ? process.resourcesPath : path.join(__dirname,'native'), 'VoxaKeys.exe');
+  const proc = spawn(bin, codes.map(String), { windowsHide:true, stdio:['pipe','pipe','ignore'] });
+  keys = proc;
+  const send = value => { if (trusted(win?.webContents)) win.webContents.send('talk-key',value); };
+  const ended = () => {
+    if (proc !== keys) return;
+    stopKeys();
+    send('stopped');
+  };
+  proc.once('error', ended);
+  proc.once('exit', ended);
+  proc.stdin.on('error', ended);
+  createInterface({ input:proc.stdout }).on('line', line => {
+    if (keys !== proc) return;
+    if (['down','up','ready'].includes(line)) send(line);
+    if (line === 'changed' || line === 'ok') pending?.(line === 'ok');
+  });
+});
+function shortcut(name) {
+  if (!keys || pending) return false;
+  return new Promise(resolve => {
+    const timer = setTimeout(() => stopKeys(), 1500);
+    pending = ok => { clearTimeout(timer); pending = null; resolve(ok); };
+    keys.stdin.write(name + '\n');
+  });
+}
+handle('paste', async text => {
+  if (!keys || typeof text !== 'string' || !text || text.length > 100000) return false;
+  clipboard.writeText(text);
+  return shortcut('paste');
+});
+handle('command', async instruction => {
+  if (!engine.textAllowed() || typeof instruction !== 'string') throw Error('Groq text processing is off.');
+  // Capture before bringing up the confirmation window. Never send without approval.
+  clipboard.clear();
+  if (!await shortcut('copy')) throw Error('Active window changed. Command cancelled.');
+  await wait(200);
+  const selection = clipboard.readText();
+  if (selection.length > 40000) throw Error('Selection too long.');
+  const preview = selection ? 'Selected text (' + selection.length + ' characters):\n' + selection.slice(0,500) +
+    (selection.length > 500 ? '\n… Only the first 500 characters are shown.' : '') : 'No selected text.';
+  if (!await confirm('Send this command and any selected text to Groq?', instruction.slice(0,300) + '\n\n' + preview)) return null;
+  return engine.chat('Return only the requested text.\nInstruction: ' + instruction + '\nSelected text:\n' + selection, true);
+});
+handle('indicator', recording => {
+  if (recording === 'idle' && keys?.stdin.writable) keys.stdin.write('reset\n');
+  if (recording !== true) return indicator.hide();
+  const { x,y,width,height } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  indicator.setPosition(Math.round(x+(width-170)/2),y+height-75);
+  indicator.showInactive();
+});
 
 app.whenReady().then(() => {
+  const base = { sandbox:true, contextIsolation:true, nodeIntegration:false, spellcheck:false, devTools:false };
   win = new BrowserWindow({
-    width: 1040, height: 720, minWidth: 380, minHeight: 560, title: 'Voxa', autoHideMenuBar: true,
-    icon: path.join(__dirname, 'tray.png'),
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: false, nodeIntegration: false, sandbox: false }
+    width:1040, height:720, minWidth:380, minHeight:560, icon, autoHideMenuBar:true,
+    webPreferences:{ ...base, preload:path.join(__dirname,'preload.js'), backgroundThrottling:false }
   });
-  win.setMenu(null);
-  win.loadFile(path.join(__dirname, 'index.html'));
+  indicator = new BrowserWindow({ width:170,height:42,frame:false,focusable:false,show:false,
+    alwaysOnTop:true,skipTaskbar:true,webPreferences:base });
+  indicator.setIgnoreMouseEvents(true);
+  const session = win.webContents.session;
+  session.setPermissionCheckHandler((wc, permission, origin, details) =>
+    trusted(wc) && permission === 'media' && details.mediaType === 'audio');
+  session.setPermissionRequestHandler((wc, permission, cb, details) =>
+    cb(trusted(wc) && permission === 'media' && details.mediaTypes?.length === 1 && details.mediaTypes[0] === 'audio'));
+  session.webRequest.onBeforeRequest({ urls:['http://*/*','https://*/*','ws://*/*','wss://*/*'] },
+    (_, cb) => cb({ cancel:true }));
+  for (const window of [win,indicator]) {
+    window.setMenu(null);
+    window.webContents.setWindowOpenHandler(() => ({ action:'deny' }));
+    window.webContents.on('will-navigate', e => e.preventDefault());
+  }
+  win.webContents.on('render-process-gone', () => app.quit());
+  indicator.loadFile(path.join(__dirname,'indicator.html'));
+  win.loadFile(page);
   win.on('close', e => { if (!quitting) { e.preventDefault(); win.hide(); } });
-  tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'tray.png')));
-  tray.setToolTip('Voxa — hold your talk key to dictate');
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Open Voxa', click: show },
-    { label: 'Quit', click: () => { quitting = true; app.quit(); } }
-  ]));
-  tray.on('click', show);
+  tray = new Tray(icon);
+  tray.setToolTip('Voxa Local');
+  tray.setContextMenu(Menu.buildFromTemplate([{ label:'Open Voxa',click:show },{ label:'Quit',click:() => app.quit() }]));
+  tray.on('click',show);
 });
-
-app.on('before-quit', () => { quitting = true; for (const p of procs.values()) { try { p.kill(); } catch {} } });
-app.on('window-all-closed', () => {});
-
-const norm = p => p.replace(/^~/, os.homedir());
-ipcMain.handle('fs.readFile', async (_, p, enc) => { const b = await fs.promises.readFile(norm(p)); return enc ? b.toString('utf8') : new Uint8Array(b); });
-ipcMain.handle('fs.writeFile', async (_, p, d, enc) => { await fs.promises.writeFile(norm(p), typeof d === 'string' ? d : Buffer.from(d), enc || undefined); return true; });
-ipcMain.handle('fs.stat', async (_, p) => { const s = await fs.promises.stat(norm(p)); return { size: s.size, mtimeMs: s.mtimeMs }; });
-ipcMain.handle('fs.mkdir', async (_, p, o) => { await fs.promises.mkdir(norm(p), o); return true; });
-ipcMain.handle('fs.rm', async (_, p, o) => { await fs.promises.rm(norm(p), { force: true, ...(o || {}) }); return true; });
-ipcMain.handle('os.platform', () => process.platform === 'win32' ? 'win32' : process.platform);
-ipcMain.handle('os.homedir', () => os.homedir());
-ipcMain.handle('shell.openPath', async (_, p) => { const r = await shell.openPath(norm(p)); if (r) throw new Error(r); return true; });
-ipcMain.handle('win.show', () => { show(); return true; });
-ipcMain.handle('exec', (_, cmd, o) => new Promise(res => {
-  cp.exec(cmd, { timeout: (o && o.timeout) || 60000, windowsHide: true, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
-    res({ stdout: stdout || '', stderr: stderr || '', code: err ? (typeof err.code === 'number' ? err.code : 1) : 0 });
-  });
-}));
-ipcMain.handle('spawn', (e, cmd, args) => {
-  const id = ++pid, wc = e.sender;
-  const p = cp.spawn(cmd, args || [], { windowsHide: true });
-  procs.set(id, p);
-  const send = (ch, v) => { if (!wc.isDestroyed()) wc.send('proc', id, ch, v); };
-  p.stdout.setEncoding('utf8'); p.stderr.setEncoding('utf8');
-  p.stdout.on('data', c => send('stdout', c)); p.stderr.on('data', c => send('stderr', c));
-  p.on('error', er => send('error', er.message));
-  p.on('exit', c => { procs.delete(id); send('exit', c); });
-  return id;
+app.on('before-quit', e => {
+  if (quitting) return;
+  e.preventDefault();
+  quitting = true;
+  engine.disable();
+  stopKeys();
+  writes.catch(() => {}).finally(() => app.quit());
 });
-ipcMain.handle('proc.write', (_, id, d) => { const p = procs.get(id); if (p && p.stdin.writable) p.stdin.write(d); return true; });
-ipcMain.handle('proc.kill', (_, id) => { const p = procs.get(id); if (p) { try { p.kill(); } catch {} } return true; });

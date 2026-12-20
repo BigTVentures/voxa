@@ -1,18 +1,31 @@
 {
-  "name": "voxa",
-  "productName": "Voxa",
-  "version": "1.1.0",
-  "description": "Hold a key, speak, release. Clean text pastes at your cursor.",
+  "name": "voxa-local",
+  "productName": "Voxa Local",
+  "version": "1.2.0-beta.1",
+  "description": "Windows dictation with local Whisper and optional Groq processing.",
   "main": "main.js",
   "author": "Voxa",
-  "scripts": { "start": "electron .", "dist": "electron-builder --win nsis --x64" },
-  "build": {
-    "appId": "app.voxa.dictation",
-    "productName": "Voxa",
-    "files": ["main.js", "preload.js", "index.html", "tray.png", "package.json"],
-    "directories": { "buildResources": "build", "output": "dist" },
-    "win": { "target": "nsis", "icon": "build/icon.ico", "signAndEditExecutable": false },
-    "nsis": { "oneClick": true, "perMachine": false, "runAfterFinish": true, "createDesktopShortcut": true, "createStartMenuShortcut": true }
+  "scripts": {
+    "helper": "node build-helper.js",
+    "start": "npm run helper && electron .",
+    "dist": "npm run helper && install-electron --no && node build-windows.js",
+    "test": "node --test",
+    "smoke": "electron checks/smoke.js"
   },
-  "devDependencies": { "electron": "^33.0.0", "electron-builder": "^25.1.8" }
+  "devDependencies": {
+    "electron": "45.8.2"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "windowsFiles": [
+    "main.js",
+    "preload.js",
+    "index.html",
+    "tray.png",
+    "package.json",
+    "privacy.js",
+    "renderer.js",
+    "indicator.html"
+  ]
 }
