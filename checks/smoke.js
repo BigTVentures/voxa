@@ -11,6 +11,8 @@ const profile=fs.mkdtempSync(path.join(root,'test-'));
 app.setPath('userData',profile);
 app.setPath('sessionData',profile);
 app.commandLine.appendSwitch('use-fake-device-for-media-stream');
+const fixture = process.env.GITHUB_ACTIONS === 'true' && process.env.VOXA_TEST_DIR;
+if (fixture) app.commandLine.appendSwitch('use-file-for-fake-audio-capture',path.join(fixture,'jfk.wav'));
 app.commandLine.appendSwitch('disable-background-networking');
 app.disableHardwareAcceleration();
 let requests=0, allow=false;
@@ -50,8 +52,8 @@ app.on('browser-window-created',(_,window)=>{
       assert.ok(result.includes('testmarker'));
       assert.doesNotMatch(result,/sensitive|dummy-secret|groq/);
       assert.equal(await run('(async()=> (await window.voxa.load()).state.cfg.lang)()'),'en');
-      if (process.env.GITHUB_ACTIONS === 'true' && process.env.VOXA_TEST_DIR) {
-        const folder=process.env.VOXA_TEST_DIR;
+      if (fixture) {
+        const folder=fixture;
         const selected=[process.env.VOXA_TEST_CLI,path.join(folder,'tiny.en.bin')];
         dialog.showOpenDialog=async()=>({filePaths:[selected.shift()]});
         await run('document.getElementById("choose").onclick()');
@@ -63,12 +65,27 @@ app.on('browser-window-created',(_,window)=>{
         const text=await run('window.voxa.transcribe(Uint8Array.from(atob("'+audio+'"),c=>c.charCodeAt(0)),"en","local")');
         assert.match(text,/your country/i);
         assert.equal(fs.readdirSync(process.cwd()).some(n=>/^(?:voxa-console|-)\./.test(n)),false);
-        await run('finish('+JSON.stringify(text)+',11,false)');
+        console.log('PASS real whisper.cpp transcription of public JFK sample');
+        // Exercise the full button -> Chromium microphone -> PCM -> CLI -> UI path.
+        await run('document.getElementById("talk").click()');
+        assert.equal(await run('phase'),'rec');
+        await wait(12500);
+        await run('document.getElementById("talk").click()');
+        for(let i=0;i<300 && await run('phase')!=='idle';i++) await wait(200);
+        assert.equal(await run('phase'),'idle');
+        assert.equal(await run('document.getElementById("notice").textContent'),'');
         assert.match(await run('document.getElementById("live").textContent'),/your country/i);
+        assert.equal(await run('st.hist.length'),1);
+        await run('document.getElementById("talk").click()');
+        await wait(600);
+        await run('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape"}))');
+        for(let i=0;i<30 && await run('phase')!=='idle';i++) await wait(100);
+        assert.equal(await run('phase'),'idle');
+        assert.equal(await run('st.hist.length'),1,'cancelled recording was saved');
         await run('save()');
         const data=await safeStorage.decryptStringAsync(fs.readFileSync(path.join(profile,'preferences.enc')));
         assert.deepEqual(JSON.parse(data.result).hist,[]);
-        console.log('PASS real whisper.cpp transcription of public JFK sample');
+        console.log('PASS microphone button to local transcript, Escape cancellation and private history');
       }
       assert.equal(requests,0);
       assert.equal(BrowserWindow.getAllWindows().length,2);

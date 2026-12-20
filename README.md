@@ -15,6 +15,12 @@ npm run dist
 
 The smoke check uses synthetic audio and a temporary profile in dist. The build downloads pinned Electron if needed, compiles the Windows key helper and writes a portable ZIP in dist. Extract the whole archive before opening **Voxa Local.exe**. For development, use `npm start`. Builds are unsigned. If Windows blocks the runtime or helper, keep those protections enabled and use a trusted signed build when available.
 
+### Windows integration checks
+
+The fork's [Windows runtime workflow](.github/workflows/windows.yml) runs on pushes to `hardening/local-first` with read-only repository access. It verifies the downloaded [whisper.cpp](https://github.com/ggml-org/whisper.cpp/releases/tag/b5907) archive, [tiny.en model](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-tiny.en.bin) and public speech sample before use. It tests local dictation through the microphone button, cancellation, the keyboard helper startup, Windows encryption and the extracted application. It uses a simulated microphone and dummy cloud credentials. It does not publish, sign, or contact Groq.
+
+Before releasing, check a physical microphone and the talk key on a Windows desktop. In a scratch document, verify opt-in paste, then change focus while processing and confirm the other window receives no text. Check both approval and cancellation for any selected text with a dedicated test account and non-sensitive input.
+
 ## Set up offline dictation
 
 1. Obtain [whisper.cpp](https://github.com/ggml-org/whisper.cpp/releases) and a compatible [GGML model](https://github.com/ggml-org/whisper.cpp/tree/master/models). They are separate downloads. Keep the CLI libraries next to the executable.
