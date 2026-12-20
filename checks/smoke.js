@@ -18,7 +18,7 @@ global.fetch=async()=>{requests++;throw Error('Unexpected request')};
 dialog.showMessageBox=async()=>({response:allow?1:0});
 dialog.showOpenDialog=async()=>({filePaths:[]});
 dialog.showErrorBox=(_,msg)=>{ console.error(msg);app.exit(1) };
-const stop=setTimeout(()=>{console.error('Timeout');app.exit(1)},30000);
+const stop=setTimeout(()=>{console.error('Timeout');app.exit(1)},120000);
 app.on('browser-window-created',(_,window)=>{
   window.hide();
   const wc=window.webContents;
@@ -50,6 +50,20 @@ app.on('browser-window-created',(_,window)=>{
       assert.ok(result.includes('testmarker'));
       assert.doesNotMatch(result,/sensitive|dummy-secret|groq/);
       assert.equal(await run('(async()=> (await window.voxa.load()).state.cfg.lang)()'),'en');
+      if (process.env.GITHUB_ACTIONS === 'true' && process.env.VOXA_TEST_DIR) {
+        const folder=process.env.VOXA_TEST_DIR;
+        const selected=[process.env.VOXA_TEST_CLI,path.join(folder,'tiny.en.bin')];
+        dialog.showOpenDialog=async()=>({filePaths:[selected.shift()]});
+        await run('document.getElementById("choose").onclick()');
+        for(let i=0;i<50 && !await run('listening');i++) await wait(100);
+        assert.equal(await run('listening'),true,'Windows talk key listener failed to start');
+        await run('window.voxa.listen([])');
+        console.log('PASS Windows keyboard helper started and stopped');
+        const audio=fs.readFileSync(path.join(folder,'jfk.wav')).toString('base64');
+        const text=await run('window.voxa.transcribe(Uint8Array.from(atob("'+audio+'"),c=>c.charCodeAt(0)),"en","local")');
+        assert.match(text,/your country/i);
+        console.log('PASS real whisper.cpp transcription of public JFK sample');
+      }
       assert.equal(requests,0);
       assert.equal(BrowserWindow.getAllWindows().length,2);
       console.log('PASS Electron startup, isolation, consent, synthetic microphone, encrypted round trip and zero API requests');

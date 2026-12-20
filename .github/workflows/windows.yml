@@ -1,0 +1,65 @@
+name: Windows runtime
+on:
+  push:
+    branches: [hardening/local-first]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runtime:
+    if: github.repository == 'BigTVentures/voxa'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-fund --no-audit
+      - run: npm test
+      - run: npm run helper
+      - run: npm run smoke
+      - name: Check real offline transcription on public sample
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'Whisper Test'
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          function Get-TestInput($uri,$name,$digest) {
+            $dest = Join-Path $dir $name
+            curl.exe -fsSL --retry 3 --max-time 180 $uri -o $dest
+            if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $dest).Hash -ne $digest) { throw "Download verification failed for $name" }
+          }
+          Get-TestInput 'https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip' 'whisper.zip' 'ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b'
+          Get-TestInput 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin' 'tiny.en.bin' '921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f'
+          Invoke-WebRequest 'https://raw.githubusercontent.com/ggml-org/whisper.cpp/96ec4d9823e9d0211944172da35f9f29134af990/samples/jfk.wav' -OutFile "$dir/jfk.wav"
+          if ((git hash-object "$dir/jfk.wav") -ne '3184d372cd2f8b804d3a540c70ec50d927b335d2') { throw 'Sample mismatch' }
+          Expand-Archive "$dir/whisper.zip" "$dir/runtime"
+          $env:VOXA_TEST_CLI = (Get-ChildItem "$dir/runtime" -Recurse -Filter whisper-cli.exe -File | Select-Object -First 1).FullName
+          if (!$env:VOXA_TEST_CLI) { throw 'Missing CLI' }
+          $env:VOXA_TEST_DIR = $dir
+          npm run smoke
+      - run: npm run dist
+      - name: Launch the extracted Windows app
+        shell: pwsh
+        run: |
+          $bundle = Get-ChildItem dist -Filter '*.zip' -File | Select-Object -First 1
+          $dir = Join-Path $env:RUNNER_TEMP 'Voxa App'
+          Expand-Archive -LiteralPath $bundle.FullName -DestinationPath $dir
+          $process = Start-Process -FilePath "$dir/Voxa Local.exe" -PassThru -WindowStyle Hidden
+          try {
+            for ($i=0; $i -lt 45; $i++) {
+              Start-Sleep -Seconds 1
+              $process.Refresh()
+              if ($process.HasExited) { throw 'App exited early' }
+              if ($process.MainWindowTitle -eq 'Voxa Local') { break }
+            }
+            if ($process.MainWindowTitle -ne 'Voxa Local') { throw "Window missing or failed: $($process.MainWindowTitle)" }
+            Write-Host 'PASS packaged Voxa Local window'
+          } finally {
+            if (!$process.HasExited) { $process.Kill($true) }
+          }
