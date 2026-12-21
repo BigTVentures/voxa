@@ -1,5 +1,45 @@
 'use strict';
 
+// Produce a local, editable outline. Each sentence is retained once.
+function formatNotes(text) {
+  const segmenter = new Intl.Segmenter('en',{granularity:'sentence'});
+  const sections = [];
+  let section;
+  function start(heading) {
+    section = {heading,notes:[],decisions:[],tasks:[],questions:[]};
+    sections.push(section);
+  }
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const heading = line.match(/^#{1,6}\s+(.+)/);
+    if (heading) { start(heading[1]); continue; }
+    if (!section) start('');
+    const item = line.replace(/^(?:[-*+]|\d+[.)])\s+/,'');
+    const sentences = item !== line ? [{segment:item}] : segmenter.segment(item);
+    for (const {segment} of sentences) {
+      const sentence = segment.trim();
+      if (!sentence) continue;
+      if (/^\[[ xX]\]\s/.test(sentence)) section.tasks.push('- '+sentence);
+      else if (/[?？]$/.test(sentence)) section.questions.push('- '+sentence);
+      else if (/^(?:action item|to[ -]?do|task|next step|remind me to|remember to|follow up|(?:i|we) (?:need|have) to)\b/i.test(sentence))
+        section.tasks.push('- [ ] '+sentence);
+      else if (/^(?:decision|(?:we|i|the team) (?:decided|agreed|approved))\b/i.test(sentence))
+        section.decisions.push('- '+sentence);
+      else section.notes.push('- '+sentence);
+    }
+  }
+  const output = ['# Notes'];
+  for (const group of sections) {
+    if (group.heading) output.push('## '+group.heading);
+    if (group.notes.length) output.push(group.notes.join('\n'));
+    for (const [label,items] of [['Decisions',group.decisions],['Action items',group.tasks],['Open questions',group.questions]]) {
+      if (items.length) output.push((group.heading ? '### ' : '## ')+label+'\n\n'+items.join('\n'));
+    }
+  }
+  return output.join('\n\n');
+}
+
 function createEditor({api, $, words, toggle, configure}) {
   const source = $('#docText'), result = $('#docOutput'), key = $('#docKey');
   let name = 'Untitled', saved = '', savedResult = '', kind = 'summary';
@@ -11,10 +51,10 @@ function createEditor({api, $, words, toggle, configure}) {
     $('#docName').textContent = name + (source.value !== saved ? ' • Unsaved' : '');
     const count = words(source.value);
     $('#docCount').textContent = count.toLocaleString() + (count === 1 ? ' word' : ' words');
-    $('#resultTitle').textContent = (kind === 'summary' ? 'Summary' : 'Structured Markdown') +
+    $('#resultTitle').textContent = ({summary:'Summary',markdown:'Structured Markdown',notes:'Formatted notes'})[kind] +
       (result.value !== savedResult ? ' • Unsaved' : '');
     for (const id of ['docNew','docOpen']) $('#'+id).disabled = recording || processing || opening;
-    for (const id of ['docSummary','docStructure']) $('#'+id).disabled = recording || processing || opening || !source.value.trim();
+    for (const id of ['docFormat','docSummary','docStructure']) $('#'+id).disabled = recording || processing || opening || !source.value.trim();
     $('#docCancel').hidden = !processing;
     key.disabled = processing;
     $('#docTalk').disabled = processing || opening || busy;
@@ -51,7 +91,7 @@ function createEditor({api, $, words, toggle, configure}) {
     update();
   }
   function canReplace() {
-    return !unsaved() || window.confirm('Discard the unsaved transcript or AI result?');
+    return !unsaved() || window.confirm('Discard the unsaved transcript or formatted result?');
   }
   $('#docNew').onclick = () => { if (canReplace()) reset(); };
   $('#docOpen').onclick = async () => {
@@ -95,11 +135,27 @@ function createEditor({api, $, words, toggle, configure}) {
   }
   source.oninput = result.oninput = update;
   $('#docTalk').onclick = () => ready ? toggle() : configure();
+  function canReplaceResult() {
+    return result.value === savedResult || window.confirm('Replace the unsaved result with a new draft?');
+  }
+  function showResult(mode,output) {
+    kind = mode;
+    result.value = output;
+    savedResult = '';
+    $('#docResult').hidden = false;
+    update();
+    $('#docResult').scrollIntoView({block:'nearest'});
+    message('Review the result before saving. Your transcript is unchanged.');
+  }
+  $('#docFormat').onclick = () => {
+    if (!recording && !processing && source.value.trim() && canReplaceResult())
+      showResult('notes',formatNotes(source.value));
+  };
   api.onProgress(message);
   async function generate(mode) {
     if (processing || recording || !source.value.trim()) return;
     if (!key.value.trim()) { message('Enter a Groq API key for this request.'); key.focus(); return; }
-    if (result.value !== savedResult && !window.confirm('Replace your unsaved AI result if the new request succeeds?')) return;
+    if (!canReplaceResult()) return;
     processing = true;
     update();
     message('Waiting for approval…');
@@ -108,12 +164,7 @@ function createEditor({api, $, words, toggle, configure}) {
       key.value = '';
       const output = await api.transform(input);
       if (output === null) { message('Cancelled.'); return; }
-      kind = mode;
-      result.value = output;
-      savedResult = '';
-      $('#docResult').hidden = false;
-      $('#docResult').scrollIntoView({block:'nearest'});
-      message('Review the result before saving. Your transcript is unchanged.');
+      showResult(mode,output);
     } catch (error) { message(error.message); }
     finally { processing = false; update(); }
   }

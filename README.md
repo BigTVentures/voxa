@@ -21,7 +21,8 @@ Save open documents, then right-click the tray icon and select **Quit**. Open **
 1. Open **Documents**. Start with a blank page or open an existing UTF-8 Markdown or text file (up to 32 MB).
 2. Click **Dictate**, speak, and click **Stop**. You can also hold the talk key while this tab has focus. Each recording appends to the same transcript. The engine label shows whether local Whisper or cloud audio transcription is active.
 3. Longer recordings add paragraphs near pauses after about 40 seconds or at 60 seconds. Stop and resume as often as you like. A single Documents recording stops after one hour, or sooner if transcription falls behind. Escape cancels outstanding segments. Text already appended stays in the editor. Check sentence breaks near segment boundaries.
-4. Edit the text or add Markdown headings, bullets and tasks. Choose **Save as…** to write a plain UTF-8 `.md` or `.txt` file. Save often. Documents stay in memory until you save them and are separate from History and automatic paste. Quitting prompts you about unsaved edits. A crash or power loss can lose them.
+4. Click **Format notes** below the transcript to create a separate, editable Markdown outline offline. This keeps headings, groups sentences into bullets, and recognizes questions and common English phrases such as “We decided” and “Action item” for decision and task sections. Review the grouping and choose **Save result as…**.
+5. Edit the original text or add Markdown headings, bullets and tasks. Choose **Save as…** to write a plain UTF-8 `.md` or `.txt` file. Save often. Documents stay in memory until you save them and are separate from History and automatic paste. Quitting prompts you about unsaved edits. A crash or power loss can lose them.
 
 ### Optional AI summary or structured Markdown
 

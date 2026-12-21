@@ -56,7 +56,7 @@ handle('openDocument', async () => {
   return { name:path.basename(file), text:new TextDecoder('utf-8',{fatal:true}).decode(await fs.readFile(file)) };
 });
 handle('saveDocument',async (text, kind) => {
-  if (typeof text !== 'string' || !['transcript','summary','markdown'].includes(kind)) throw Error('Invalid document.');
+  if (typeof text !== 'string' || !['transcript','summary','markdown','notes'].includes(kind)) throw Error('Invalid document.');
   const {filePath} = await dialog.showSaveDialog(win,{
     title:'Save as plain text or Markdown',filters,defaultPath:kind+'.md'
   });
@@ -256,7 +256,7 @@ app.on('before-quit', e => {
     show();
     if (dialog.showMessageBoxSync(win,{
       type:'warning',message:'Quit and discard unsaved document work?',
-      detail:'Return to Documents to finish recording or save your transcript and AI result.',
+      detail:'Return to Documents to finish recording or save your transcript and formatted result.',
       buttons:['Keep editing','Discard and quit'],defaultId:0,cancelId:0
     }) !== 1) return;
   }

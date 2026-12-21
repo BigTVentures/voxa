@@ -155,6 +155,7 @@ main{padding:clamp(20px,3vw,40px);max-width:1040px;width:100%}
 #docResult{margin-top:16px}
 #docResult h2{font-size:20px;margin-right:auto}
 #docOutput{font-family:Consolas,monospace;margin-top:10px}
+#docFormat{background:var(--ink);color:var(--plane);font-weight:600}
 #docSave,#resultSave{border-color:#784263}
 </style>
 <section class="view" id="v-documents">
@@ -171,10 +172,11 @@ main{padding:clamp(20px,3vw,40px);max-width:1040px;width:100%}
     <span id="docEngine" class="small"></span>
     <span id="docState" role="status" class="small mute"></span>
   </div>
-  <p class="small mute" id="docInfo">Dictate or hold your talk key here to append paragraphs. Stop to finish. Save before quitting.</p>
+  <p class="small mute" id="docInfo">Dictate or hold your talk key here to append paragraphs. Stop, then choose Format notes for an offline outline.</p>
   <textarea id="docText" aria-label="Transcript" spellcheck="false" placeholder="Start dictating, type, or open a .txt or .md file…"></textarea>
   <div id="docMeta" class="small mute"><span id="docName">Untitled</span><span id="docCount">0 words</span></div>
   <div class="docbar">
+    <button id="docFormat" title="Create a Markdown outline offline">Format notes</button>
     <button id="docHeading">+ Heading</button>
     <button id="docBullet">+ Bullet</button>
     <button id="docTask">+ Task</button>
@@ -192,8 +194,8 @@ main{padding:clamp(20px,3vw,40px);max-width:1040px;width:100%}
   </details>
   <p id="docStatus" role="status" class="small"></p>
   <div id="docResult" hidden>
-    <div class="docbar"><h2 id="resultTitle">AI result</h2><button id="resultCopy">Copy</button><button id="resultSave">Save result as…</button></div>
-    <textarea id="docOutput" aria-label="AI result" spellcheck="false"></textarea>
+    <div class="docbar"><h2 id="resultTitle">Formatted result</h2><button id="resultCopy">Copy</button><button id="resultSave">Save result as…</button></div>
+    <textarea id="docOutput" aria-label="Formatted result" spellcheck="false"></textarea>
   </div>
 </section>
 

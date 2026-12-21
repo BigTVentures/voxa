@@ -97,6 +97,17 @@ app.on('browser-window-created',(_,window)=>{
         const doc = await run('document.getElementById("docText").value');
         assert.match(doc,/your country/i);
         assert.equal(await run('st.hist.length'),1,'document leaked into normal history');
+        assert.equal(await run('document.getElementById("docFormat").disabled'),false);
+        await run('document.getElementById("docFormat").click()');
+        const formatted = await run('document.getElementById("docOutput").value');
+        assert.match(formatted,/^# Notes/);
+        assert.match(formatted,/your country/i);
+        assert.equal(await run('document.getElementById("docText").value'),doc);
+        const outline = path.join(profile,'outline.md');
+        dialog.showSaveDialog=async()=>({filePath:outline});
+        await run('document.getElementById("resultSave").onclick()');
+        assert.equal(fs.readFileSync(outline,'utf8'),formatted);
+        console.log('PASS Format notes button after dictation, original preserved and offline outline saved');
         const file = path.join(profile,'notes.md');
         dialog.showSaveDialog=async()=>({filePath:file});
         await run('document.getElementById("docSave").onclick()');

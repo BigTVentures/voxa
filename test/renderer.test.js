@@ -105,3 +105,31 @@ test('AI drafts are separate and cancelled saves keep unsaved edits',async()=>{
   await nodes.docSave.onclick();
   assert.equal(nodes.docName.textContent,'journal.md');
 });
+test('Format notes activates after recording and keeps the original without any API request',async()=>{
+  const {nodes,run,calls}=await setup();
+  const original='Budget review. We decided to order two desks. Action item: Call Mia. Is Friday available?';
+  nodes.docText.value=original;
+  run("editor.status(true,false,'rec',true)");
+  assert.equal(nodes.docFormat.disabled,true);
+  run("editor.status(true,false,'busy',true)");
+  assert.equal(nodes.docFormat.disabled,true);
+  run("editor.status(true,false,'idle',false)");
+  assert.equal(nodes.docFormat.disabled,false);
+  nodes.docFormat.onclick();
+  assert.equal(nodes.docText.value,original);
+  assert.equal(nodes.docResult.hidden,false);
+  assert.match(nodes.docOutput.value,/## Decisions\n\n- We decided/);
+  assert.match(nodes.docOutput.value,/## Action items\n\n- \[ \] Action item: Call Mia/);
+  assert.match(nodes.docOutput.value,/## Open questions\n\n- Is Friday available\?/);
+  assert.deepEqual(calls,[]);
+  run('window.confirm=()=>false');
+  nodes.docOutput.value='My edited result';
+  nodes.docFormat.onclick();
+  assert.equal(nodes.docOutput.value,'My edited result');
+});
+test('offline outline handles existing headings, checked tasks and repeated sections',async()=>{
+  const {nodes}=await setup();
+  nodes.docText.value='## Repairs\n- [x] Roof\n- [ ] Door\n## Next week\nSchedule a visit.';
+  nodes.docFormat.onclick();
+  assert.equal(nodes.docOutput.value,'# Notes\n\n## Repairs\n\n### Action items\n\n- [x] Roof\n- [ ] Door\n\n## Next week\n\n- Schedule a visit.');
+});
