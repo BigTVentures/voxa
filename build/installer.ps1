@@ -34,5 +34,7 @@ if ($PortableOnly) {
     if ($LASTEXITCODE) { throw 'Portable archive failed' }
     return
 }
-& $Compiler "/DAppVersion=$version" 'build\voxa.iss'
+$numeric = $version.Replace('-beta.', '.')
+if ($numeric.Split('.').Count -eq 3) { $numeric += '.0' }
+& $Compiler "/DAppVersion=$version" "/DNumericVersion=$numeric" 'build\voxa.iss'
 if ($LASTEXITCODE) { throw 'Installer compilation failed' }

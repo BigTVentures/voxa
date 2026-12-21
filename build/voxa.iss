@@ -2,6 +2,10 @@
 AppId=BigTVentures.VoxaLocal
 AppName=Voxa Local
 AppVersion={#AppVersion}
+VersionInfoVersion={#NumericVersion}
+VersionInfoProductTextVersion={#AppVersion}
+VersionInfoTextVersion={#AppVersion}
+DisableWelcomePage=no
 AppPublisher=BigTVentures
 AppPublisherURL=https://github.com/BigTVentures/voxa
 AppSupportURL=https://github.com/BigTVentures/voxa/issues
@@ -24,6 +28,11 @@ CloseApplications=yes
 RestartApplications=no
 ChangesAssociations=no
 UsePreviousAppDir=yes
+UsePreviousTasks=yes
+UninstallLogMode=append
+
+[Messages]
+WelcomeLabel2=Setup will install Voxa Local {#AppVersion} or update your existing copy in place. Your saved settings are kept.%n%nSave open documents first. Right-click the Voxa Local tray icon and choose Quit. Closing the window leaves Voxa running.
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
