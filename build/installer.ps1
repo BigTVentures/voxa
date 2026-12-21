@@ -2,13 +2,19 @@
 param(
     [Parameter(Mandatory)][string]$WhisperDirectory,
     [Parameter(Mandatory,ParameterSetName='Setup')][string]$Compiler,
+    [Parameter(ParameterSetName='Setup')][ValidateNotNullOrEmpty()][string]$SignToolCommand,
     [Parameter(Mandatory,ParameterSetName='Portable')][switch]$PortableOnly
 )
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath (Split-Path $PSScriptRoot)
 $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
 if ($version -notmatch '^\d+\.\d+\.\d+(-beta\.\d+)?$') { throw 'Invalid release version' }
-$folder = if ($PortableOnly) { 'dist\portable-' + [guid]::NewGuid().ToString('N') } else { 'dist\installer-files' }
+$sign = $PSBoundParameters.ContainsKey('SignToolCommand')
+if ($sign -and (!$SignToolCommand.Contains('$f') -or $SignToolCommand -match '[\r\n]')) {
+    throw 'Specify a single Inno SignTool command containing the $f filename placeholder.'
+}
+# Use an isolated payload so signing never mutates a prior build or source files.
+$folder = 'dist\payload-' + [guid]::NewGuid().ToString('N')
 $stage = New-Item -ItemType Directory -Path $folder
 Expand-Archive -LiteralPath "dist\Voxa-Local-$version-x64.zip" -DestinationPath $stage.FullName -Force
 $bundle = New-Item -ItemType Directory -Path "$stage\resources\Whisper"
@@ -36,5 +42,19 @@ if ($PortableOnly) {
 }
 $numeric = $version.Replace('-beta.', '.')
 if ($numeric.Split('.').Count -eq 3) { $numeric += '.0' }
-& $Compiler "/DAppVersion=$version" "/DNumericVersion=$numeric" 'build\voxa.iss'
+$options = @("/DAppVersion=$version", "/DNumericVersion=$numeric", "/DPayload=$($stage.FullName)")
+if ($sign) {
+    $signed = New-Item -ItemType Directory -Path ('dist\signed-' + [guid]::NewGuid().ToString('N'))
+    $options += @('/DSignBuild', "/Svoxa=$SignToolCommand", "/O$($signed.FullName)")
+}
+& $Compiler @options 'build\voxa.iss'
 if ($LASTEXITCODE) { throw 'Installer compilation failed' }
+if ($sign) {
+    $setup = Get-Item -LiteralPath "$signed\Voxa-Local-$version-Setup-x64.exe"
+    $binaries = Get-ChildItem -LiteralPath $stage.FullName -Recurse -File | Where-Object Extension -in '.exe','.dll'
+    foreach ($file in @($setup) + @($binaries)) {
+        $signature = Get-AuthenticodeSignature -LiteralPath $file.FullName
+        if ($signature.Status -ne 'Valid') { throw "Signature verification failed for $($file.Name)" }
+    }
+    Write-Host "Verified signatures for staged binaries and $($setup.FullName)"
+}

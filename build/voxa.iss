@@ -1,3 +1,7 @@
+#ifndef Payload
+  #define Payload "..\dist\installer-files"
+#endif
+
 [Setup]
 AppId=BigTVentures.VoxaLocal
 AppName=Voxa Local
@@ -30,6 +34,11 @@ ChangesAssociations=no
 UsePreviousAppDir=yes
 UsePreviousTasks=yes
 UninstallLogMode=append
+#ifdef SignBuild
+; Inno must sign its temporary setup engine as well as the outer executable.
+SignTool=voxa
+SignedUninstaller=yes
+#endif
 
 [Messages]
 WelcomeLabel2=Setup will install Voxa Local {#AppVersion} or update your existing copy in place. Your saved settings are kept.%n%nSave open documents first. Right-click the Voxa Local tray icon and choose Quit. Closing the window leaves Voxa running.
@@ -38,7 +47,13 @@ WelcomeLabel2=Setup will install Voxa Local {#AppVersion} or update your existin
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 
 [Files]
-Source: "..\dist\installer-files\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+#ifdef SignBuild
+Source: "{#Payload}\*.exe"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs signonce
+Source: "{#Payload}\*.dll"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs signonce
+Source: "{#Payload}\*"; Excludes: "*.exe,*.dll"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+#else
+Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+#endif
 Source: "icon.ico"; DestDir: "{app}"; DestName: "Voxa.ico"; Flags: ignoreversion
 
 [Icons]

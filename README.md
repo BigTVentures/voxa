@@ -75,6 +75,12 @@ The smoke check uses synthetic audio and a temporary profile. The build download
 
 To build the standalone offline ZIP, run `./build/installer.ps1 -WhisperDirectory <folder> -PortableOnly` after the developer ZIP build. Use a fresh staging directory. The folder must contain the pinned `whisper.zip` and `tiny.en.bin` inputs listed in the Windows workflow.
 
+### Windows code signing
+
+For a signed installer, pass `-SignToolCommand` to `build/installer.ps1` along with the compiler and Whisper folder. Supply a trusted, preconfigured [Inno Setup SignTool command](https://jrsoftware.org/inno-setup/documentation/topic_setup_signtool.htm) with the literal `$f` file placeholder. The signing tool must have access to a trusted code-signing identity. Use a hardware key or a credential provider and keep secrets out of command arguments and logs.
+
+Inno signs the setup engine, uninstaller and outer installer, plus unsigned staged EXE and DLL files. The build checks Authenticode status and writes signed builds to individual `dist/signed-*` folders. Confirm the build completed successfully before distributing anything. Signing only the final EXE can leave the temporary engine unsigned. Omitting the signing command produces an unsigned development build. Keep Windows protections enabled if a build is blocked.
+
 ### Windows integration checks
 
 The fork's [Windows runtime workflow](.github/workflows/windows.yml) runs on pushes to `hardening/local-first` and `release/**` with read-only repository access. It verifies the downloaded [whisper.cpp](https://github.com/ggml-org/whisper.cpp/releases/tag/b5907) archive, [tiny.en model](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-tiny.en.bin) and public speech sample before use. It tests local dictation through the microphone button, cancellation, the keyboard helper startup, Windows encryption and the extracted application. It uses a simulated microphone and dummy cloud credentials. Release branches also build an installer with Inno Setup 6.7.4, verify install, launch, reinstall and uninstall on a disposable GitHub-hosted Windows runner, then upload the setup program as a build artifact. The workflow does not publish a release, sign code or contact Groq. See build/installer.ps1 for the packaging step and the bundled third-party notices in resources/Whisper.
