@@ -55,6 +55,16 @@ handle('load', async () => {
   } catch (error) {
     if (error.code !== 'ENOENT') throw Error('Could not open encrypted preferences. Existing data was preserved.');
   }
+  if (app.isPackaged) {
+    const folder = path.join(process.resourcesPath,'Whisper');
+    const bundled = { exe:path.join(folder,'whisper-cli.exe'), model:path.join(folder,'tiny.en.bin') };
+    const available = async pair => {
+      if (!pair.exe || !pair.model) return false;
+      try { await Promise.all([fs.access(pair.exe), fs.access(pair.model)]); return true; }
+      catch { return false; }
+    };
+    if (!await available(files) && await available(bundled)) files = bundled;
+  }
   canSave = true;
   return { state, files };
 });

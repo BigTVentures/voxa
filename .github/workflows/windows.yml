@@ -1,7 +1,7 @@
 name: Windows runtime
 on:
   push:
-    branches: [hardening/local-first]
+    branches: [hardening/local-first, 'release/**']
   workflow_dispatch:
 
 permissions:
@@ -92,3 +92,27 @@ jobs:
           } finally {
             if (!$process.HasExited) { $process.Kill($true) }
           }
+      - name: Compile Windows setup with verified Inno Setup 6
+        if: startsWith(github.ref, 'refs/heads/release/')
+        shell: pwsh
+        run: |
+          $compiler = Join-Path $env:RUNNER_TEMP 'innosetup.exe'
+          curl.exe -fsSL --retry 3 --max-time 120 https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe -o $compiler
+          if ($LASTEXITCODE -or (Get-FileHash $compiler).Hash -ne 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c') { throw 'Unexpected compiler' }
+          $destination = Join-Path $env:RUNNER_TEMP 'IS6'
+          $p = Start-Process -FilePath $compiler -Wait -PassThru -WindowStyle Hidden -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /DIR=`"$destination`""
+          if ($p.ExitCode) { throw 'Compiler unavailable' }
+          ./build/installer.ps1 -Compiler "$destination/ISCC.exe" -WhisperDirectory "$env:RUNNER_TEMP/Whisper Test"
+      - name: Exercise setup and removal on disposable Windows
+        if: startsWith(github.ref, 'refs/heads/release/')
+        env:
+          VOXA_RUNNER: ${{ runner.environment }}
+        run: ./checks/installer.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: startsWith(github.ref, 'refs/heads/release/')
+        with:
+          name: voxa-setup
+          path: dist/*-Setup-x64.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
