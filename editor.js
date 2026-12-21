@@ -42,6 +42,10 @@ function formatNotes(text) {
 
 function createEditor({api, $, words, toggle, configure}) {
   const source = $('#docText'), result = $('#docOutput'), key = $('#docKey');
+  const transcriptView = markdownView(source,$('#docPreview'),$('#docSource'),$('#docReading'),read=>{
+    for (const id of ['docHeading','docBullet','docTask']) $('#'+id).hidden = read;
+  });
+  const resultView = markdownView(result,$('#resultPreview'),$('#resultSource'),$('#resultReading'));
   let name = 'Untitled', saved = '', savedResult = '', kind = 'summary';
   let busy = false, processing = false, recording = false, opening = false, ready = false;
   const message = value => { $('#docStatus').textContent = value; };
@@ -79,6 +83,7 @@ function createEditor({api, $, words, toggle, configure}) {
     const separator = !before || before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n';
     source.value = before + separator + text.trim();
     source.scrollTop = source.scrollHeight;
+    transcriptView.refresh();
     update();
   }
   function reset(file) {
@@ -87,6 +92,8 @@ function createEditor({api, $, words, toggle, configure}) {
     saved = source.value;
     savedResult = result.value = key.value = '';
     $('#docResult').hidden = true;
+    resultView.show(false,true);
+    transcriptView.show(/\.md$/i.test(name),true);
     message('');
     update();
   }
@@ -143,6 +150,7 @@ function createEditor({api, $, words, toggle, configure}) {
     result.value = output;
     savedResult = '';
     $('#docResult').hidden = false;
+    resultView.show(true,true);
     update();
     $('#docResult').scrollIntoView({block:'nearest'});
     message('Review the result before saving. Your transcript is unchanged.');

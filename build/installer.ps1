@@ -1,12 +1,15 @@
+[CmdletBinding(DefaultParameterSetName='Setup')]
 param(
     [Parameter(Mandatory)][string]$WhisperDirectory,
-    [Parameter(Mandatory)][string]$Compiler
+    [Parameter(Mandatory,ParameterSetName='Setup')][string]$Compiler,
+    [Parameter(Mandatory,ParameterSetName='Portable')][switch]$PortableOnly
 )
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath (Split-Path $PSScriptRoot)
 $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
 if ($version -notmatch '^\d+\.\d+\.\d+(-beta\.\d+)?$') { throw 'Invalid release version' }
-$stage = New-Item -ItemType Directory -Path 'dist\installer-files'
+$folder = if ($PortableOnly) { 'dist\portable-' + [guid]::NewGuid().ToString('N') } else { 'dist\installer-files' }
+$stage = New-Item -ItemType Directory -Path $folder
 Expand-Archive -LiteralPath "dist\Voxa-Local-$version-x64.zip" -DestinationPath $stage.FullName -Force
 $bundle = New-Item -ItemType Directory -Path "$stage\resources\Whisper"
 $archive = Join-Path $WhisperDirectory 'whisper.zip'
@@ -25,5 +28,11 @@ try {
 } finally { $zip.Dispose() }
 Copy-Item -LiteralPath $model -Destination $bundle.FullName
 Copy-Item 'build\*LICENSE.txt' -Destination $bundle.FullName
+if ($PortableOnly) {
+    $out = Join-Path $PWD "dist\Voxa-Local-$version-Portable-x64.zip"
+    & "$env:SystemRoot\System32\tar.exe" -a -cf $out -C $stage.FullName .
+    if ($LASTEXITCODE) { throw 'Portable archive failed' }
+    return
+}
 & $Compiler "/DAppVersion=$version" 'build\voxa.iss'
 if ($LASTEXITCODE) { throw 'Installer compilation failed' }

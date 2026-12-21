@@ -21,6 +21,17 @@ try {
   fs.mkdirSync(path.join(resources,'app'));
   for (const file of manifest.windowsFiles)
     fs.copyFileSync(path.join(__dirname,file),path.join(resources,'app',file));
+  // Package only the browser bundle referenced by index.html and its notices.
+  const parser = require.resolve('markdown-it/browser');
+  const target = path.join(resources,'app',path.relative(__dirname,parser));
+  fs.mkdirSync(path.dirname(target),{recursive:true});
+  fs.copyFileSync(parser,target);
+  const notices = ['markdown-it','entities','linkify-it','mdurl','punycode.js','uc.micro'].map(name => {
+    const dir = path.join(__dirname,'node_modules',name);
+    const license = fs.readdirSync(dir).find(file=>/^LICENSE/i.test(file));
+    return name + '\n' + fs.readFileSync(path.join(dir,license),'utf8');
+  });
+  fs.writeFileSync(path.join(resources,'Markdown-LICENSES.txt'),notices.join('\n\n'));
   execFileSync(path.join(process.env.SystemRoot,'System32','tar.exe'),
     ['-a','-cf',path.join(output,name),'-C',staging,'.'], { windowsHide:true });
   console.log('Built ' + name);

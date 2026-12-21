@@ -24,6 +24,12 @@ Save open documents, then right-click the tray icon and select **Quit**. Open **
 4. Click **Format notes** below the transcript to create a separate, editable Markdown outline offline. This keeps headings, groups sentences into bullets, and recognizes questions and common English phrases such as “We decided” and “Action item” for decision and task sections. Review the grouping and choose **Save result as…**.
 5. Edit the original text or add Markdown headings, bullets and tasks. Choose **Save as…** to write a plain UTF-8 `.md` or `.txt` file. Save often. Documents stay in memory until you save them and are separate from History and automatic paste. Quitting prompts you about unsaved edits. A crash or power loss can lose them.
 
+### Source and Reading views (local Beta 2)
+
+Use the **Source / Reading** switch above either the transcript or the result. **Source** edits the raw Markdown. **Reading** displays headings, lists, checkboxes, quotes, code and tables. New summaries, formatted notes and opened Markdown files start in Reading view. The two switches work independently.
+
+Switching views is local and never calls Groq. Copy and Save always use the original Markdown. In Reading view, links and images display as text, HTML is escaped, and tasks are read-only. Switch to Source to change a task marker or edit the text.
+
 ### Optional AI summary or structured Markdown
 
 Expand **AI summary & structured Markdown**, enter your own Groq API key and choose **Summarize** or **Structure as Markdown**. Review the confirmation before sending the entire transcript. This request is separate from speech settings. You can keep all audio local. Voxa clears the key field on submission and does not save the key. Each new document request needs a key and approval.
@@ -56,14 +62,7 @@ If Voxa fails to start, check the shortcut’s **Properties → Target** and mak
 
 ## Build and test
 
-Use Windows x64 with [Node.js 24](https://nodejs.org/), Git, Windows `tar.exe` and the .NET Framework 4.x C# compiler. For a fresh checkout of this fork, open PowerShell and run the following commands.
-
-```powershell
-git clone --branch release/1.3.0-beta.1 --single-branch https://github.com/BigTVentures/voxa.git
-cd voxa
-```
-
-From the repository directory on `release/1.3.0-beta.1`, run these commands.
+Use Windows x64 with [Node.js 24](https://nodejs.org/), Git, Windows `tar.exe` and the .NET Framework 4.x C# compiler. From the local project directory, run these commands. This Beta 2 is local only. The public Beta 1 installer does not include the reading switch.
 
 ```powershell
 npm.cmd ci --ignore-scripts
@@ -73,6 +72,8 @@ npm.cmd run dist
 ```
 
 The smoke check uses synthetic audio and a temporary profile. The build downloads the pinned Electron runtime if needed, compiles the Windows keyboard helper and writes the portable ZIP to `dist`. Extract the entire developer ZIP to run the portable app. It does not include Whisper or an uninstaller. For development, run `npm.cmd start`.
+
+To build the standalone offline ZIP, run `./build/installer.ps1 -WhisperDirectory <folder> -PortableOnly` after the developer ZIP build. Use a fresh staging directory. The folder must contain the pinned `whisper.zip` and `tiny.en.bin` inputs listed in the Windows workflow.
 
 ### Windows integration checks
 

@@ -153,8 +153,49 @@ main{padding:clamp(20px,3vw,40px);max-width:1040px;width:100%}
 #docKey{flex:1 1 195px;font-size:14px}
 #docStatus{color:var(--red);overflow-wrap:anywhere}
 #docResult{margin-top:16px}
-#docResult h2{font-size:20px;margin-right:auto}
-#docOutput{font-family:Consolas,monospace;margin-top:10px}
+#docResult .docbar h2{font-size:20px;margin-right:auto}
+
+.md-switch{display:inline-flex;padding:3px;border:1px solid #402f3b;border-radius:10px;background:var(--plane);gap:2px}
+#v-documents .md-switch button{display:flex;align-items:center;gap:7px;min-height:30px;font-size:13px;font-weight:600;padding:0 11px;border:0;border-radius:7px;background:transparent;color:#c4b4be}
+#v-documents .md-switch button:hover{color:var(--ink);background:#30242d}
+#v-documents .md-switch button[aria-pressed=true]{background:#482039;color:#ffabd3}
+.md-switch svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+#docModes{margin-left:auto}
+#docOutput,#resultPreview{margin-top:12px}
+#docOutput,#docText{font:15px/1.7 Consolas,monospace;tab-size:4}
+.md-reader{height:clamp(255px,41vh,680px);min-height:230px;overflow:auto;resize:vertical;background:var(--plane);border:1px solid var(--line);border-radius:10px;padding:clamp(18px,3vw,32px);font-size:16px;line-height:1.7;color:#eae2e7;overflow-wrap:anywhere;scrollbar-color:#624255 transparent}
+#resultPreview,#v-documents #docOutput{height:clamp(325px,57vh,850px)}
+.md-reader:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.md-reader>*{max-width:760px; margin:0 auto 1em}
+.md-reader > :is(h1,h2,h3,h4,h5,h6):first-child{margin-top:0}
+.md-reader>:last-child{margin-bottom:0}
+.md-reader :is(h1,h2,h3,h4,h5,h6){margin-top:1.35em;margin-bottom:.5em;line-height:1.28;letter-spacing:-.02em;color:#fff7fb;font-weight:650}
+.md-reader h1{font-size:1.8em;padding-bottom:.45em;border-bottom:1px solid #48313f}
+.md-reader h2{font-size:1.32em;color:#ffacd5}
+.md-reader h3{font-size:1.12em}
+.md-reader :is(h4,h5,h6){font-size:1em}
+.md-reader :is(ul,ol){padding-left:1.5em}
+.md-reader li{margin:.32em 0;padding-left:.18em}
+.md-reader li::marker{color:#ed80b8}
+.md-reader strong{font-weight:700;color:#fff}
+.md-reader blockquote{border-left:3px solid #df569b;background:#281823;padding:.7em 1em;color:#f2d6e6;border-radius:0 7px 7px 0}
+.md-reader :is(li,blockquote)>p{margin:.25em 0}
+.md-reader code{font: .91em/1.5 Consolas,monospace;background:#32232d;color:#ffd3ea;padding:.12em .35em}
+.md-reader pre{overflow:auto;padding:1em;background:var(--bg);border:1px solid var(--line);border-radius:8px}
+.md-reader pre code{padding:0;background:none;color:var(--ink)}
+.md-reader hr{border:none;border-top:1px solid #533846;margin-block:1.5em}
+.md-reader .md-table{overflow-x:auto}
+.md-reader table{border-collapse:collapse;width:100%;font-size:.95em}
+.md-reader th,.md-reader td{border:1px solid #49303f;text-align:left;padding:.45em .8em}
+.md-reader th{background:#2f1d2a}
+.md-reader .md-task{list-style:none;position:relative}
+.md-check{position:absolute;left:-1.3em;top:.4em;display:grid;place-items:center;width:1em;height:1em;border-radius:4px;border:1.5px solid #bd8fa7;font-size:.96em;font-weight:bold;line-height:1}
+.md-task.done>.md-check{background:#ee8cbd;border-color:#ee8cbd;color:#210c17}
+.md-task.done{color:#b6a4ae}
+.md-link{color:#ffabd3;text-decoration:underline;text-underline-offset:3px}
+.md-image{font-style:italic;color:var(--mute)}
+@media(max-width:600px){#docModes{margin-left:0}.md-reader{font-size:15px}}
+
 #docFormat{background:var(--ink);color:var(--plane);font-weight:600}
 #docSave,#resultSave{border-color:#784263}
 </style>
@@ -171,9 +212,14 @@ main{padding:clamp(20px,3vw,40px);max-width:1040px;width:100%}
     <button id="docTalk" aria-pressed="false">● Dictate</button>
     <span id="docEngine" class="small"></span>
     <span id="docState" role="status" class="small mute"></span>
+    <div class="md-switch" id="docModes" role="group" aria-label="Transcript view">
+        <button id="docSource" aria-pressed="true" title="Edit Markdown source"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 6-6 6 6 6m10-12 6 6-6 6M14 4l-4 16"/></svg>Source</button>
+        <button id="docReading" aria-pressed="false" title="Read formatted Markdown"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15"/></svg>Reading</button>
+      </div>
   </div>
   <p class="small mute" id="docInfo">Dictate or hold your talk key here to append paragraphs. Stop, then choose Format notes for an offline outline.</p>
   <textarea id="docText" aria-label="Transcript" spellcheck="false" placeholder="Start dictating, type, or open a .txt or .md file…"></textarea>
+  <article id="docPreview" class="md-reader" tabindex="0" aria-label="Transcript reading view" hidden></article>
   <div id="docMeta" class="small mute"><span id="docName">Untitled</span><span id="docCount">0 words</span></div>
   <div class="docbar">
     <button id="docFormat" title="Create a Markdown outline offline">Format notes</button>
@@ -194,7 +240,13 @@ main{padding:clamp(20px,3vw,40px);max-width:1040px;width:100%}
   </details>
   <p id="docStatus" role="status" class="small"></p>
   <div id="docResult" hidden>
-    <div class="docbar"><h2 id="resultTitle">Formatted result</h2><button id="resultCopy">Copy</button><button id="resultSave">Save result as…</button></div>
+    <div class="docbar"><h2 id="resultTitle">Formatted result</h2>
+      <div class="md-switch" id="resultModes" role="group" aria-label="Result view">
+        <button id="resultSource" aria-pressed="false" title="Edit Markdown source"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 6-6 6 6 6m10-12 6 6-6 6M14 4l-4 16"/></svg>Source</button>
+        <button id="resultReading" aria-pressed="true" title="Read formatted Markdown"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15"/></svg>Reading</button>
+      </div>
+      <button id="resultCopy">Copy</button><button id="resultSave">Save result as…</button></div>
+    <article id="resultPreview" class="md-reader" tabindex="0" aria-label="Result reading view" hidden></article>
     <textarea id="docOutput" aria-label="Formatted result" spellcheck="false"></textarea>
   </div>
 </section>
@@ -318,6 +370,8 @@ code{font-size:13px;background:var(--plane);padding:2px 6px;border-radius:6px;ov
 </main>
 </div>
 
+<script src="node_modules/markdown-it/dist/browser/markdown-it.umd.min.js"></script>
+<script src="reading.js"></script>
 <script src="editor.js"></script>
 <script src="renderer.js"></script>
 </body>

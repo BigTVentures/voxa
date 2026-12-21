@@ -19,11 +19,12 @@ async function setup() {
     polish:async()=>{calls.push(['polish']);return 'test'}
   };
   const context=vm.createContext({
-    window:{voxa},navigator:{mediaDevices:{enumerateDevices:async()=>[]}},
+    markdownit:require('markdown-it/browser'),window:{voxa},navigator:{mediaDevices:{enumerateDevices:async()=>[]}},
     document:{querySelector:q=>nodes[q.slice(1)],addEventListener(){},createElement:()=>({append(){}})},
     ResizeObserver:class {observe(){}},Option:class{},devicePixelRatio:1,setInterval(){},console
   });
   const run=script=>vm.runInContext(script,context);
+  run(fs.readFileSync('reading.js','utf8'));
   run(fs.readFileSync('editor.js','utf8'));
   await run(fs.readFileSync('renderer.js','utf8'));
   assert.equal(nodes.notice.textContent||'','');
@@ -132,4 +133,59 @@ test('offline outline handles existing headings, checked tasks and repeated sect
   nodes.docText.value='## Repairs\n- [x] Roof\n- [ ] Door\n## Next week\nSchedule a visit.';
   nodes.docFormat.onclick();
   assert.equal(nodes.docOutput.value,'# Notes\n\n## Repairs\n\n### Action items\n\n- [x] Roof\n- [ ] Door\n\n## Next week\n\n- Schedule a visit.');
+});
+test('Groq summary opens in Reading, round trips source edits and saves the Markdown verbatim',async()=>{
+  const {nodes,run,calls}=await setup();
+  nodes.docText.value='Original dictated words.';
+  nodes.docKey.value='dummy';
+  run("api.transform=async()=>{ globalThis.sent=(globalThis.sent||0)+1; return '# Agenda\\n\\n**Review** the draft.' }; api.saveDocument=async text=>{globalThis.written=text;return 'Summary.md'}");
+  await nodes.docSummary.onclick();
+  assert.equal(nodes.docOutput.hidden,true);
+  assert.equal(nodes.resultPreview.hidden,false);
+  assert.match(nodes.resultPreview.innerHTML,/<h1>Agenda<\/h1>/);
+  assert.match(nodes.resultPreview.innerHTML,/<strong>Review<\/strong>/);
+  nodes.resultSource.onclick();
+  assert.equal(nodes.docOutput.hidden,false);
+  assert.equal(nodes.docOutput.value,'# Agenda\n\n**Review** the draft.');
+  nodes.docOutput.value+='\n\n- [x] Revise';
+  nodes.docOutput.oninput();
+  nodes.resultReading.onclick();
+  assert.match(nodes.resultPreview.innerHTML,/aria-label="Completed"/);
+  await nodes.resultSave.onclick();
+  assert.equal(run('written'),nodes.docOutput.value);
+  assert.equal(run('sent'),1);
+  assert.equal(nodes.docText.value,'Original dictated words.');
+  assert.deepEqual(calls,[]);
+});
+test('independent transcript preview updates on dictation and resets on New',async()=>{
+  const {nodes,run}=await setup();
+  nodes.docText.value='## Budget';
+  nodes.docReading.onclick();
+  assert.match(nodes.docPreview.innerHTML,/<h2>Budget/);
+  assert.equal(nodes.docHeading.hidden,true);
+  run("editor.append('More **notes**')");
+  assert.match(nodes.docPreview.innerHTML,/<strong>notes/);
+  nodes.docFormat.onclick();
+  nodes.resultSource.onclick();
+  assert.equal(nodes.docText.hidden,true);
+  assert.equal(nodes.docOutput.hidden,false);
+  run('window.confirm=()=>true');
+  nodes.docNew.onclick();
+  assert.equal(nodes.docText.hidden,false);
+  assert.equal(nodes.docHeading.hidden,false);
+  assert.equal(nodes.docResult.hidden,true);
+  assert.equal(nodes.docPreview.hidden,true);
+});
+test('Markdown renders code, tasks, tables and quotes with no active resources or raw HTML',async()=>{
+  const {run}=await setup();
+  const render=run('renderMarkdown');
+  const html=render('> Quote\n\n- [ ] Send\n- [x] Done\n\n|A|B|\n|---|---|\n|1|2|\n\n    <b>code</b>\n\n<script>alert(1)</script>\n\n[site](https://example.com) ![alt](https://example.com/image) <img src=x> [bad](javascript:alert(1))');
+  for(const token of ['<blockquote>','aria-label="To do"','aria-label="Completed"','<table>','<pre><code>','&lt;script&gt;','md-link','md-image']) assert.ok(html.includes(token),token);
+  assert.doesNotMatch(html,/<(?:script|img|a|iframe|object)\b|<[^>]*\s(?:src|href)=/i);
+  assert.match(render('    - [x] plain code'),/\[x\] plain code/);
+});
+test('the checked-in page references the same browser bundle as the Windows packager',()=>{
+  const file=require.resolve('markdown-it/browser');
+  const relative=require('node:path').relative(process.cwd(),file).replaceAll('\\','/');
+  assert.ok(fs.readFileSync('index.html','utf8').includes('src="'+relative+'"'));
 });
