@@ -68,6 +68,7 @@ function status(){
   const c=st.cfg, cloud=c.engine==='groq';
   ready=cloud||!!(files.exe&&files.model);
   $('#engDot').classList.toggle('on',ready);
+  editor.status(ready,cloud,phase,!!docSession);
   const label=cloud ? (c.aiClean?'Groq · audio and text':'Groq · audio only') : 'Local Whisper';
   $('#engLbl').textContent=$('#privacy').textContent=label;
   $('#paths').textContent=files.exe ? files.exe+' · '+files.model : 'Choose whisper-cli.exe and a .bin model from a trusted local installation.';
@@ -222,8 +223,75 @@ async function finish(raw,secs,hotkey){
   if(hotkey && c.autoPaste && !await api.paste(out))notice('Could not paste into the original window. Copy from History.');
 }
 
+
+// Cut near pauses, with a hard bound for uninterrupted speech.
+function segmentAudio(rate, emit) {
+  let chunks = [], samples = 0, quiet = 0;
+  function flush() {
+    const wav = toWav(chunks,rate);
+    chunks = [];
+    samples = quiet = 0;
+    return wav;
+  }
+  return {
+    add(block) {
+      chunks.push(block);
+      samples += block.length;
+      if (!emit) return;
+      quiet = block.some(v=>Math.abs(v) > 0.018) ? 0 : quiet + block.length;
+      if (samples >= rate*60 || (samples >= rate*40 && quiet >= rate*0.35)) emit(flush());
+    },
+    flush
+  };
+}
+
+function documentSession() {
+  const {engine,lang} = st.cfg;
+  let queue = Promise.resolve(), cancelled = false, pending = 0, failed = false, heard = false;
+  function enqueue(wav) {
+    if (!wav || wav.secs < .25 || cancelled) return;
+    pending++;
+    queue = queue.then(async () => {
+      if (cancelled || failed) return;
+      const raw = await api.transcribe(wav.bytes,lang,engine);
+      if (cancelled || !raw) return;
+      const paragraph = fixTokens(applySnips(applyDict(voiceCmds(raw))));
+      editor.append(paragraph);
+      heard = true;
+      if (engine === 'groq') {
+        st.use.push({t:Date.now(),secs:wav.secs});
+        renderUsage(); save();
+      }
+    }).catch(error=>{
+      failed = true;
+      notice('Document transcription stopped. Earlier paragraphs are preserved. '+error.message);
+      if (phase === 'rec') stop(true);
+    }).finally(()=>{pending--;});
+    if (pending >= 4 && phase === 'rec') {
+      notice('Transcription is catching up. Recording stopped. Resume once the remaining paragraphs appear.');
+      stop();
+    }
+  }
+  return {
+    enqueue,
+    async finish(wav,cancel) {
+      cancelled = cancel;
+      if (!cancel) enqueue(wav);
+      await queue;
+      if (!heard && !cancelled && !failed) notice('No speech detected.');
+    }
+  };
+}
+
+let docSession;
+const editor = createEditor({
+  api,$,words, toggle:()=>phase==='rec'?stop():start(false,true),
+  configure:()=>$('[data-v=settings]').click()
+});
+
 let capture, limit, hotkey=false, locked=false, downAt=0, lastTap=-Infinity;
 function ui(){
+  editor.status(ready,st.cfg.engine==='groq',phase,!!docSession);
   const active=phase==='rec';
   const t=$('#talk');
   t.classList.toggle('rec',active);
@@ -234,7 +302,7 @@ function ui(){
     $('#'+id).disabled=phase!=='idle'||(id==='choose'&&st.cfg.engine==='groq');
   cancelAnimationFrame(raf);draw();
 }
-async function microphone(){
+async function microphone(emit){
   const stream=await navigator.mediaDevices.getUserMedia({audio:{
     channelCount:1,echoCancellation:true,noiseSuppression:true,
     ...(st.cfg.mic?{deviceId:{exact:st.cfg.mic}}:{})
@@ -249,25 +317,29 @@ async function microphone(){
     context=new AudioContext();
     await context.resume();
     const source=context.createMediaStreamSource(stream);
-    const processor=context.createScriptProcessor(4096,1,1), chunks=[];
-    processor.onaudioprocess=e=>chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+    const processor=context.createScriptProcessor(4096,1,1), audio=segmentAudio(context.sampleRate,emit);
+    processor.onaudioprocess=e=>audio.add(new Float32Array(e.inputBuffer.getChannelData(0)));
     an=context.createAnalyser();an.fftSize=1024;
     source.connect(an);source.connect(processor);processor.connect(context.destination);
     renderMics();
     return cancel=>{
       processor.disconnect();source.disconnect();release();
-      if(!cancel)return toWav(chunks,context.sampleRate);
+      processor.onaudioprocess=null;
+      if(!cancel)return audio.flush();
     };
   }catch(error){release();throw error}
 }
-function start(fromKey){
+function start(fromKey,documentTarget=false){
   if(phase!=='idle'||switching)return;
   if(!ready){$('[data-v=settings]').click();return}
+  const target = documentTarget || (fromKey && document.hasFocus() && $('#v-documents').classList.contains('on'));
+  if (target && !editor.available()) {notice('Finish the current document operation first.');return;}
+  docSession = target ? documentSession() : null;
   hotkey=fromKey;locked=false;phase='rec';notice();ui();
-  capture=microphone();
+  capture=microphone(docSession?.enqueue);
   capture.catch(()=>{if(phase==='rec')stop(true)});
   api.indicator(true);
-  limit=setTimeout(()=>stop(),600000);
+  limit=setTimeout(()=>stop(),docSession ? 3600000 : 600000);
 }
 async function stop(cancel=false){
   if(phase!=='rec')return;
@@ -277,13 +349,14 @@ async function stop(cancel=false){
     const end=await capture;
     const wav=end(cancel);
     api.indicator(false);
+    if(docSession){await docSession.finish(wav,cancel);return}
     if(cancel)return;
     if(wav.secs<.4){if(!hotkey)notice('Recording too short.');return}
     const raw=await api.transcribe(wav.bytes,st.cfg.lang,st.cfg.engine);
     if(raw)await finish(raw,wav.secs,hotkey);
     else notice('No speech detected.');
   }catch(e){notice('Dictation failed. '+e.message)}
-  finally{api.indicator('idle');phase='idle';capture=null;locked=false;hotkey=false;ui()}
+  finally{api.indicator('idle');phase='idle';capture=null;docSession=null;locked=false;hotkey=false;ui()}
 }
 api.onKey(event=>{
   if(event==='ready'){listening=true;status();return}

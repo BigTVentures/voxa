@@ -63,7 +63,9 @@ function createEngine({ request = fetch, local = whisper } = {}) {
         signal:AbortSignal.any([controller.signal, AbortSignal.timeout(60000)])
       });
       if (!res.ok) throw Error();
-      const text = json ? (await res.json()).choices[0].message.content : await res.text();
+      const choice = json ? (await res.json()).choices[0] : null;
+      if (choice?.finish_reason && choice.finish_reason !== 'stop') throw Error();
+      const text = json ? choice.message.content : await res.text();
       if (controller.signal.aborted) throw Error();
       return text.trim();
     } catch {
@@ -86,12 +88,12 @@ function createEngine({ request = fetch, local = whisper } = {}) {
       form.set('file',new Blob([bytes],{type:'audio/wav'}),'voice.wav');
       return post('audio/transcriptions',form);
     },
-    async chat(prompt, big) {
+    async chat(prompt, big, instruction) {
       if (typeof prompt !== 'string' || prompt.length > 64000) throw Error('Text too long.');
       return post('chat/completions',JSON.stringify({
         model:big ? 'openai/gpt-oss-120b' : 'openai/gpt-oss-20b',
-        temperature:0.2, reasoning_effort:'low', max_completion_tokens:2000,
-        messages:[{role:'user', content:prompt}]
+        temperature:0.2, reasoning_effort:'low', max_completion_tokens:instruction ? 8192 : 2000,
+        messages:[...(instruction ? [{role:'system',content:instruction}] : []),{role:'user', content:prompt}]
       }),true);
     }
   };

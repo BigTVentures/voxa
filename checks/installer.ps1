@@ -21,6 +21,21 @@ $files = "$dir\resources\Whisper"
 $text = & "$files\whisper-cli.exe" -m "$files\tiny.en.bin" -f "$env:RUNNER_TEMP\Whisper Test\jfk.wav" -nt -np -l en
 if ($LASTEXITCODE -or "$text" -notmatch 'your country') { throw 'Bundled offline transcription failed' }
 Write-Host 'PASS installed Whisper and English model'
+$installed = Start-Process -FilePath "$dir\Voxa Local.exe" -WindowStyle Hidden -PassThru
+try {
+    for ($i=0; $i -lt 30; $i++) {
+        Start-Sleep -Seconds 1
+        $installed.Refresh()
+        if ($installed.HasExited) { throw 'Installed app exited early' }
+        if (Get-Process -Name VoxaKeys -ErrorAction SilentlyContinue | Where-Object Path -eq "$dir\resources\VoxaKeys.exe") {
+            Write-Host 'PASS installed app recognized bundled Whisper and started keyboard helper'
+            break
+        }
+    }
+    if ($i -ge 30) { throw 'Installed app did not activate bundled offline mode' }
+} finally {
+    if (!$installed.HasExited) { $installed.Kill($true); $installed.WaitForExit() }
+}
 Set-Content -LiteralPath "$dir\user-note.md" -Value 'keep me'
 Invoke-SetupCheck $setup
 if (!(Test-Path "$dir\user-note.md")) { throw 'Reinstall damaged user data' }

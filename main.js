@@ -7,6 +7,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { setTimeout: wait } = require('node:timers/promises');
+const { transform } = require('./documents');
 const { createEngine, preferences, validateLocal } = require('./privacy');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); return; }
@@ -36,6 +37,54 @@ async function confirm(message, detail) {
   });
   return response === 1;
 }
+
+let documentDirty = false, job;
+ipcMain.on('document-dirty',(event, value) => {
+  if (trusted(event.sender) && event.senderFrame === win.webContents.mainFrame) documentDirty = value === true;
+});
+const filters = [{name:'Markdown',extensions:['md']},{name:'Plain text',extensions:['txt']}];
+function checkDocument(file) {
+  if (!/\.(md|txt)$/i.test(file) || file.slice(2).includes(':')) throw Error('Choose a Markdown or text file.');
+}
+handle('openDocument', async () => {
+  const {filePaths} = await dialog.showOpenDialog(win,{title:'Open transcript',properties:['openFile'],filters});
+  const file = filePaths[0];
+  if (!file) return null;
+  checkDocument(file);
+  const stat = await fs.stat(file);
+  if (!stat.isFile() || stat.size > 32 * 1024 * 1024) throw Error('Choose a text file up to 32 MB.');
+  return { name:path.basename(file), text:new TextDecoder('utf-8',{fatal:true}).decode(await fs.readFile(file)) };
+});
+handle('saveDocument',async (text, kind) => {
+  if (typeof text !== 'string' || !['transcript','summary','markdown'].includes(kind)) throw Error('Invalid document.');
+  const {filePath} = await dialog.showSaveDialog(win,{
+    title:'Save as plain text or Markdown',filters,defaultPath:kind+'.md'
+  });
+  if (!filePath) return null;
+  checkDocument(filePath);
+  const temp = path.join(path.dirname(filePath),'.voxa-'+require('node:crypto').randomUUID()+'.tmp');
+  try {
+    await fs.writeFile(temp,text,{encoding:'utf8',flag:'wx'});
+    await fs.rename(temp,filePath);
+  } catch {
+    await fs.unlink(temp).catch(()=>{});
+    throw Error('Could not save. Check the folder and try again.');
+  }
+  return path.basename(filePath);
+});
+handle('transform',async input => {
+  if (job) throw Error('An AI request is already running.');
+  job = new AbortController();
+  try {
+    return await transform(input,{confirm, signal:job.signal, progress:label => {
+      if (trusted(win?.webContents)) win.webContents.send('document-progress',label);
+    }});
+  } catch (error) {
+    if (job.signal.aborted) return null;
+    throw error;
+  } finally { job = null; }
+});
+handle('cancelTransform',()=>job?.abort());
 
 handle('load', async () => {
   engine.disable();
@@ -203,7 +252,16 @@ app.whenReady().then(() => {
 app.on('before-quit', e => {
   if (quitting) return;
   e.preventDefault();
+  if (documentDirty && win && !win.isDestroyed()) {
+    show();
+    if (dialog.showMessageBoxSync(win,{
+      type:'warning',message:'Quit and discard unsaved document work?',
+      detail:'Return to Documents to finish recording or save your transcript and AI result.',
+      buttons:['Keep editing','Discard and quit'],defaultId:0,cancelId:0
+    }) !== 1) return;
+  }
   quitting = true;
+  job?.abort();
   engine.disable();
   stopKeys();
   writes.catch(() => {}).finally(() => app.quit());

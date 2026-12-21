@@ -56,6 +56,7 @@ main{padding:clamp(20px,3vw,40px);max-width:1040px;width:100%}
   <div class="brand"><i></i>Voxa Local</div>
   <nav class="nav" id="nav">
     <button data-v="home" aria-current="true">Home</button>
+    <button data-v="documents">Documents</button>
     <button data-v="features">Features</button>
     <button data-v="history">History</button>
     <button data-v="style">Style</button>
@@ -136,6 +137,66 @@ main{padding:clamp(20px,3vw,40px);max-width:1040px;width:100%}
 .head h1{font-size:clamp(28px,4vw,40px)}
 @media(max-width:600px){.entry{grid-template-columns:1fr}}
 </style>
+
+<style>
+#v-documents .head{align-items:center;margin-bottom:12px}
+.docbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#v-documents button{font-size:14px;min-height:36px}
+#docTalk{background:var(--y);color:#170b13;font-weight:700;border:0}
+#docTalk[aria-pressed=true]{color:var(--y);background:var(--ink)}
+#v-documents textarea{display:block;resize:vertical;min-height:230px;height:clamp(255px,41vh,680px);line-height:1.65;padding:18px 20px;background:var(--plane);font-size:17px}
+#docMeta{display:flex;justify-content:space-between;gap:8px;margin:8px 0;overflow-wrap:anywhere}
+#docInfo{margin:6px 0 12px}
+#docAI{border-top:1px solid var(--line);padding-top:12px;margin-top:16px}
+#docAI summary{font-weight:600}
+#docAI p{margin:6px 0 10px}
+#docKey{flex:1 1 195px;font-size:14px}
+#docStatus{color:var(--red);overflow-wrap:anywhere}
+#docResult{margin-top:16px}
+#docResult h2{font-size:20px;margin-right:auto}
+#docOutput{font-family:Consolas,monospace;margin-top:10px}
+#docSave,#resultSave{border-color:#784263}
+</style>
+<section class="view" id="v-documents">
+  <div class="head">
+    <h1>Documents</h1>
+    <div class="docbar">
+      <button id="docNew">New</button>
+      <button id="docOpen">Open</button>
+      <button id="docSave">Save as…</button>
+    </div>
+  </div>
+  <div class="docbar">
+    <button id="docTalk" aria-pressed="false">● Dictate</button>
+    <span id="docEngine" class="small"></span>
+    <span id="docState" role="status" class="small mute"></span>
+  </div>
+  <p class="small mute" id="docInfo">Dictate or hold your talk key here to append paragraphs. Stop to finish. Save before quitting.</p>
+  <textarea id="docText" aria-label="Transcript" spellcheck="false" placeholder="Start dictating, type, or open a .txt or .md file…"></textarea>
+  <div id="docMeta" class="small mute"><span id="docName">Untitled</span><span id="docCount">0 words</span></div>
+  <div class="docbar">
+    <button id="docHeading">+ Heading</button>
+    <button id="docBullet">+ Bullet</button>
+    <button id="docTask">+ Task</button>
+    <button id="docCopy">Copy text</button>
+  </div>
+  <details id="docAI">
+    <summary>AI summary &amp; structured Markdown</summary>
+    <p class="small mute">Groq receives the document only after you approve. A one-time key keeps this separate from your microphone settings.</p>
+    <div class="docbar">
+      <input type="password" autocomplete="off" aria-label="One-time Groq API key" id="docKey" maxlength="256" placeholder="Groq API key">
+      <button id="docSummary">Summarize</button>
+      <button id="docStructure">Structure as Markdown</button>
+      <button id="docCancel" hidden>Cancel</button>
+    </div>
+  </details>
+  <p id="docStatus" role="status" class="small"></p>
+  <div id="docResult" hidden>
+    <div class="docbar"><h2 id="resultTitle">AI result</h2><button id="resultCopy">Copy</button><button id="resultSave">Save result as…</button></div>
+    <textarea id="docOutput" aria-label="AI result" spellcheck="false"></textarea>
+  </div>
+</section>
+
 <section class="view" id="v-features">
   <div class="head"><h1>Features</h1><p class="mute small" style="margin:0">Everything Voxa can do, and how to use it. Hold your talk key to try any of these.</p></div>
   <style>
@@ -255,6 +316,7 @@ code{font-size:13px;background:var(--plane);padding:2px 6px;border-radius:6px;ov
 </main>
 </div>
 
+<script src="editor.js"></script>
 <script src="renderer.js"></script>
 </body>
 </html>

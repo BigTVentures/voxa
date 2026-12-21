@@ -6,22 +6,37 @@ Voxa Local turns speech into text on your Windows PC using Whisper. It starts in
 
 ## Install Voxa Local
 
-Use **64-bit Windows**. This fork of [Voxa](https://github.com/bennettc1213/voxa) uses a portable ZIP. You only need Node.js if you build it yourself.
+1. Download **Voxa-Local-1.3.0-beta.1-Setup-x64.exe** from the [GitHub prerelease](https://github.com/BigTVentures/voxa/releases/tag/v1.3.0-beta.1). Choose the setup executable under Assets. The source archives are for developers.
+2. Quit any previous copy from its tray icon. Run Setup on Windows x64. It installs for the current account, adds a Start menu shortcut, and registers Voxa Local under **Settings → Apps → Installed apps**. Opening Voxa after setup and creating a desktop shortcut are optional. Startup at sign-in is off by default.
+3. Open **Voxa Local** from Start. The installer includes whisper.cpp b5907 and the English tiny.en model. No Node.js, API key or separate download is needed for English dictation. A valid model you chose earlier takes precedence.
 
-1. Start with the Windows application ZIP, such as `Voxa-Local-1.2.0-beta.1-x64.zip`. If you only have the GitHub source ZIP or a checkout, [build the app first](#build-and-test).
-2. In File Explorer, right-click the application ZIP and choose **Extract All**. Pick a permanent folder such as `%LOCALAPPDATA%\Programs\Voxa Local`. Keep the entire folder together, including `resources` and the DLLs.
-3. Open **Voxa Local.exe** from the extracted folder. If you already have an extracted copy, you can open it directly.
+This beta is unsigned. Leave Windows protections enabled if Windows blocks Setup, the app or its keyboard helper. For an integrity check, compare the output of `Get-FileHash .\Voxa-Local-1.3.0-beta.1-Setup-x64.exe` with the published SHA256SUMS.txt.
 
-This development build is unsigned. If Windows blocks the app or its keyboard helper, leave Windows protections enabled and use a trusted signed build when available.
+### Uninstall
+
+Save open documents, then right-click the tray icon and select **Quit**. Open **Windows Settings → Apps → Installed apps → Voxa Local → Uninstall**. This removes the installed application, bundled speech engine, bundled model and installer-created shortcuts. Personal documents and preferences under `%APPDATA%\Voxa Local` remain. Remove any sign-in shortcut you created manually. Older portable copies are separate and can be removed by recycling their extracted app folders after quitting them.
+
+## Dictate a document
+
+1. Open **Documents**. Start with a blank page or open an existing UTF-8 Markdown or text file (up to 32 MB).
+2. Click **Dictate**, speak, and click **Stop**. You can also hold the talk key while this tab has focus. Each recording appends to the same transcript. The engine label shows whether local Whisper or cloud audio transcription is active.
+3. Longer recordings add paragraphs near pauses after about 40 seconds or at 60 seconds. Stop and resume as often as you like. A single Documents recording stops after one hour, or sooner if transcription falls behind. Escape cancels outstanding segments. Text already appended stays in the editor. Check sentence breaks near segment boundaries.
+4. Edit the text or add Markdown headings, bullets and tasks. Choose **Save as…** to write a plain UTF-8 `.md` or `.txt` file. Save often. Documents stay in memory until you save them and are separate from History and automatic paste. Quitting prompts you about unsaved edits. A crash or power loss can lose them.
+
+### Optional AI summary or structured Markdown
+
+Expand **AI summary & structured Markdown**, enter your own Groq API key and choose **Summarize** or **Structure as Markdown**. Review the confirmation before sending the entire transcript. This request is separate from speech settings. You can keep all audio local. Voxa clears the key field on submission and does not save the key. Each new document request needs a key and approval.
+
+Up to 500,000 characters are processed in parts. Long summaries can use additional requests to consolidate sections. Provider charges and rate limits can apply. Cancelling stops further processing but cannot recall data already sent. Review the separate editable result and use **Save result as…** with a different name to keep both files. AI can omit details or make mistakes.
 
 ## Set up offline dictation
 
-The Windows ZIP contains the app. You also need the Whisper program and a speech model. **If you already have a Whisper folder with both files, skip to step 3.**
+The installer already includes English dictation. Use these steps for a developer ZIP, a different model, or a custom Whisper installation. **If you already have a Whisper folder with both files, skip to step 3.**
 
 1. Download [whisper-bin-x64.zip from whisper.cpp build b5907](https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip) and extract it to a permanent folder. Keep `Release\whisper-cli.exe` with its DLLs. Only choose an executable you trust because it runs under your account and receives your recordings.
 2. Download the [tiny English model](https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin) and save it in your Whisper folder. For other languages, choose a [multilingual GGML model](https://github.com/ggml-org/whisper.cpp/tree/master/models).
 3. In Voxa, open **Settings → Choose local Whisper and model**. Select `whisper-cli.exe` first, then the model file (`ggml-tiny.en.bin` or `tiny.en.bin` for the tested English model). Review the paths and confirm. Choose a matching **Language** and **Microphone**.
-4. On **Home**, click the microphone, speak a sentence, then click again. Look for your words on screen or in **History**. Recordings stop after ten minutes.
+4. On **Home**, click the microphone, speak a sentence, then click again. Look for your words on screen or in **History**. Home recordings stop after ten minutes.
 
 To dictate from another app, hold **Left Ctrl + Left Alt** while speaking and release to finish. You can change the talk key in **Settings**. Auto-paste and hands-free recording are off by default. To try automatic paste, enable **Paste hotkey dictation into the original window using the Windows clipboard** and test in Notepad. Keep the same window active until the text appears. Voxa leaves pressing Enter to you.
 
@@ -31,7 +46,7 @@ Windows can open Voxa automatically for your account after you sign in. This wor
 
 1. Press **Windows key + R**, type `shell:startup`, and press **Enter**. File Explorer opens your personal Startup folder.
 2. Right-click an empty area in that folder and choose **New → Shortcut**.
-3. Select **Browse**, find the extracted **Voxa Local.exe**, and choose **OK → Next**. Name the shortcut **Voxa Local** and select **Finish**. Leave the executable in its installation folder.
+3. Select **Browse**, find **Voxa Local.exe** in `%LOCALAPPDATA%\Programs\Voxa Local`, and choose **OK → Next**. Name the shortcut **Voxa Local** and select **Finish**. Leave the executable in its installation folder.
 4. To test without restarting, right-click the Voxa tray icon and choose **Quit**, then double-click the new shortcut. At your next sign-in, check that Voxa opens automatically.
 
 Closing the window keeps Voxa running in the system tray. **Quit** stops it for the current session. To stop automatic launch, open `shell:startup` again and delete only the **Voxa Local** shortcut.
@@ -43,11 +58,11 @@ If Voxa fails to start, check the shortcut’s **Properties → Target** and mak
 Use Windows x64 with [Node.js 24](https://nodejs.org/), Git, Windows `tar.exe` and the .NET Framework 4.x C# compiler. For a fresh checkout of this fork, open PowerShell and run the following commands.
 
 ```powershell
-git clone --branch hardening/local-first --single-branch https://github.com/BigTVentures/voxa.git
+git clone --branch release/1.3.0-beta.1 --single-branch https://github.com/BigTVentures/voxa.git
 cd voxa
 ```
 
-From the repository directory on `hardening/local-first`, run these commands.
+From the repository directory on `release/1.3.0-beta.1`, run these commands.
 
 ```powershell
 npm.cmd ci --ignore-scripts
@@ -56,11 +71,11 @@ npm.cmd run smoke
 npm.cmd run dist
 ```
 
-The smoke check uses synthetic audio and a temporary profile. The build downloads the pinned Electron runtime if needed, compiles the Windows keyboard helper and writes the portable ZIP to `dist`. [Extract that ZIP](#install-voxa-local) for everyday use and automatic startup. For development, run `npm.cmd start`.
+The smoke check uses synthetic audio and a temporary profile. The build downloads the pinned Electron runtime if needed, compiles the Windows keyboard helper and writes the portable ZIP to `dist`. Extract the entire developer ZIP to run the portable app. It does not include Whisper or an uninstaller. For development, run `npm.cmd start`.
 
 ### Windows integration checks
 
-The fork's [Windows runtime workflow](.github/workflows/windows.yml) runs on pushes to `hardening/local-first` with read-only repository access. It verifies the downloaded [whisper.cpp](https://github.com/ggml-org/whisper.cpp/releases/tag/b5907) archive, [tiny.en model](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-tiny.en.bin) and public speech sample before use. It tests local dictation through the microphone button, cancellation, the keyboard helper startup, Windows encryption and the extracted application. It uses a simulated microphone and dummy cloud credentials. It does not publish, sign, or contact Groq.
+The fork's [Windows runtime workflow](.github/workflows/windows.yml) runs on pushes to `hardening/local-first` and `release/**` with read-only repository access. It verifies the downloaded [whisper.cpp](https://github.com/ggml-org/whisper.cpp/releases/tag/b5907) archive, [tiny.en model](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-tiny.en.bin) and public speech sample before use. It tests local dictation through the microphone button, cancellation, the keyboard helper startup, Windows encryption and the extracted application. It uses a simulated microphone and dummy cloud credentials. Release branches also build an installer with Inno Setup 6.7.4, verify install, launch, reinstall and uninstall on a disposable GitHub-hosted Windows runner, then upload the setup program as a build artifact. The workflow does not publish a release, sign code or contact Groq. See build/installer.ps1 for the packaging step and the bundled third-party notices in resources/Whisper.
 
 Before releasing, check a physical microphone and the talk key on a Windows desktop. In a scratch document, verify opt-in paste, then change focus while processing and confirm the other window receives no text. Check both approval and cancellation for any selected text with a dedicated test account and non-sensitive input.
 

@@ -7,12 +7,12 @@ const vm=require('node:vm');
 async function setup() {
   const nodes={}, calls=[];
   for(const [,id] of fs.readFileSync('index.html','utf8').matchAll(/\bid="([^"]+)"/g)){
-    nodes[id]={value:'',style:{},classList:{toggle(){}},options:[],replaceChildren(){},append(){},add(){},
+    nodes[id]={value:'',style:{},classList:{toggle(){}},setAttribute(){},scrollIntoView(){},options:[],replaceChildren(){},append(){},add(){},
       getContext:()=>({scale(){},clearRect(){},fillRect(){}})};
   }
   const voxa={
     load:async()=>({files:{},state:{cfg:{engine:'groq',aiClean:true}}}),
-    save:async()=>{},onKey(){},listen:async()=>{},
+    dirty(){},onProgress(){},save:async()=>{},onKey(){},listen:async()=>{},
     enableGroq:async(key,text)=>{calls.push(['enable',text]);return true},
     disableGroq:async()=>{calls.push(['disable'])},
     command:async()=>{calls.push(['command']);return null},
@@ -24,6 +24,7 @@ async function setup() {
     ResizeObserver:class {observe(){}},Option:class{},devicePixelRatio:1,setInterval(){},console
   });
   const run=script=>vm.runInContext(script,context);
+  run(fs.readFileSync('editor.js','utf8'));
   await run(fs.readFileSync('renderer.js','utf8'));
   assert.equal(nodes.notice.textContent||'','');
   return {nodes,calls,run};
@@ -63,4 +64,44 @@ test('microphone conversion yields mono 16 kHz WAV data in memory',async()=>{
   assert.equal(secs,1);
   assert.equal(bytes.length,32044);
   assert.equal(Buffer.from(bytes).readUInt32LE(24),16000);
+});
+test('Documents appends in order without external paste, commands, or history',async()=>{
+  const {nodes,run,calls}=await setup();
+  nodes.docText.value='Idea';
+  await run(`
+    st.cfg.autoPaste=true;
+    api.transcribe=async bytes=>bytes;
+    const session=documentSession();
+    session.enqueue({bytes:'Hey Voxa, first',secs:51});
+    session.finish({bytes:'second',secs:3},false)
+  `);
+  assert.equal(nodes.docText.value,'Idea\n\nHey Voxa, first\n\nsecond');
+  assert.equal(run('st.hist.length'),0);
+  assert.deepEqual(calls,[]);
+  await run("documentSession().finish({bytes:'cancelled',secs:2},true)");
+  assert.doesNotMatch(nodes.docText.value,/cancelled/);
+});
+test('long microphone streams split on pauses and at the hard duration bound',async()=>{
+  const {run}=await setup();
+  run('const clips=[]; const audio=segmentAudio(16000,w=>clips.push(w.secs))');
+  run('audio.add(new Float32Array(40*16000).fill(0.3));audio.add(new Float32Array(8000))');
+  assert.equal(run('clips[0]'),40.5);
+  run('audio.add(new Float32Array(60*16000).fill(0.4))');
+  assert.equal(run('clips[1]'),60);
+  assert.equal(run('audio.flush().secs'),0);
+});
+test('AI drafts are separate and cancelled saves keep unsaved edits',async()=>{
+  const {nodes,run}=await setup();
+  nodes.docText.value='Keep this transcript.';
+  nodes.docKey.value='dummy_key_for_tests_only';
+  run("api.transform=async()=> '## Result';api.saveDocument=async()=>null");
+  await nodes.docStructure.onclick();
+  assert.equal(nodes.docKey.value,'');
+  assert.equal(nodes.docOutput.value,'## Result');
+  assert.equal(nodes.docText.value,'Keep this transcript.');
+  await nodes.docSave.onclick();
+  assert.match(nodes.docName.textContent,/Unsaved/);
+  run("api.saveDocument=async()=> 'journal.md'");
+  await nodes.docSave.onclick();
+  assert.equal(nodes.docName.textContent,'journal.md');
 });

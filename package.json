@@ -25,6 +25,8 @@
     "tray.png",
     "package.json",
     "privacy.js",
+    "documents.js",
+    "editor.js",
     "renderer.js",
     "indicator.html"
   ]
