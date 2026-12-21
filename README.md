@@ -24,7 +24,7 @@ Save open documents, then right-click the tray icon and select **Quit**. Open **
 4. Click **Format notes** below the transcript to create a separate, editable Markdown outline offline. This keeps headings, groups sentences into bullets, and recognizes questions and common English phrases such as “We decided” and “Action item” for decision and task sections. Review the grouping and choose **Save result as…**.
 5. Edit the original text or add Markdown headings, bullets and tasks. Choose **Save as…** to write a plain UTF-8 `.md` or `.txt` file. Save often. Documents stay in memory until you save them and are separate from History and automatic paste. Quitting prompts you about unsaved edits. A crash or power loss can lose them.
 
-### Source and Reading views (local Beta 2)
+### Source and Reading views (Beta 2)
 
 Use the **Source / Reading** switch above either the transcript or the result. **Source** edits the raw Markdown. **Reading** displays headings, lists, checkboxes, quotes, code and tables. New summaries, formatted notes and opened Markdown files start in Reading view. The two switches work independently.
 
@@ -62,7 +62,7 @@ If Voxa fails to start, check the shortcut’s **Properties → Target** and mak
 
 ## Build and test
 
-Use Windows x64 with [Node.js 24](https://nodejs.org/), Git, Windows `tar.exe` and the .NET Framework 4.x C# compiler. From the local project directory, run these commands. This Beta 2 is local only. The public Beta 1 installer does not include the reading switch.
+Use Windows x64 with [Node.js 24](https://nodejs.org/), Git, Windows `tar.exe` and the .NET Framework 4.x C# compiler. From the local project directory, run these commands. Beta 2 is available on the development branch `release/1.3.0-beta.2`. The public Beta 1 installer does not include the reading switch.
 
 ```powershell
 npm.cmd ci --ignore-scripts
@@ -83,7 +83,7 @@ Inno signs the setup engine, uninstaller and outer installer, plus unsigned stag
 
 ### Windows integration checks
 
-The fork's [Windows runtime workflow](.github/workflows/windows.yml) runs on pushes to `hardening/local-first` and `release/**` with read-only repository access. It verifies the downloaded [whisper.cpp](https://github.com/ggml-org/whisper.cpp/releases/tag/b5907) archive, [tiny.en model](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-tiny.en.bin) and public speech sample before use. It tests local dictation through the microphone button, cancellation, the keyboard helper startup, Windows encryption and the extracted application. It uses a simulated microphone and dummy cloud credentials. Release branches also build an installer with Inno Setup 6.7.4, verify install, launch, reinstall and uninstall on a disposable GitHub-hosted Windows runner, then upload the setup program as a build artifact. The workflow does not publish a release, sign code or contact Groq. See build/installer.ps1 for the packaging step and the bundled third-party notices in resources/Whisper.
+The fork's [Windows runtime workflow](.github/workflows/windows.yml) runs on pushes to `hardening/local-first` and `release/**` with read-only repository access. It verifies the downloaded [whisper.cpp](https://github.com/ggml-org/whisper.cpp/releases/tag/b5907) archive, [tiny.en model](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-tiny.en.bin) and public speech sample before use. It tests local dictation through the microphone button, cancellation, the keyboard helper startup, Windows encryption and the extracted application. It uses a simulated microphone and dummy cloud credentials. Release branches also build an installer with Inno Setup 6.7.4, verify install, launch, reinstall and uninstall on a disposable GitHub-hosted Windows runner, then upload the setup program as a build artifact. The Beta 2 installer check upgrades the verified Beta 1 release in place and checks that a sample note survives. The workflow does not publish a release, sign code or contact Groq. See build/installer.ps1 for the packaging step and the bundled third-party notices in resources/Whisper.
 
 Before releasing, check a physical microphone and the talk key on a Windows desktop. In a scratch document, verify opt-in paste, then change focus while processing and confirm the other window receives no text. Check both approval and cancellation for any selected text with a dedicated test account and non-sensitive input.
 

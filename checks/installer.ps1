@@ -11,7 +11,24 @@ function Invoke-SetupCheck([string]$File) {
     $p = Start-Process -FilePath $File -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait -PassThru -WindowStyle Hidden
     if ($p.ExitCode -ne 0) { throw "Setup check failed with exit code $($p.ExitCode)" }
 }
+# Test the real migration path using the released, checksum-pinned Beta 1 installer.
+if ($version -eq '1.3.0-beta.2') {
+    $previous = Join-Path $env:RUNNER_TEMP 'Voxa-Local-1.3.0-beta.1-Setup-x64.exe'
+    curl.exe -fsSL --retry 3 --max-time 180 'https://github.com/BigTVentures/voxa/releases/download/v1.3.0-beta.1/Voxa-Local-1.3.0-beta.1-Setup-x64.exe' -o $previous
+    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $previous).Hash -ne 'C268F7B093F87CFD02CF337841F06433F2954C357B00AE58CDA39F39CA53BE60') {
+        throw 'Unexpected Beta 1 installer'
+    }
+    Invoke-SetupCheck $previous
+    if ((Get-ItemProperty -LiteralPath $key).DisplayVersion -ne '1.3.0-beta.1') { throw 'Beta 1 install failed' }
+    Set-Content -LiteralPath "$dir\upgrade-check.md" -Value 'keep this note'
+}
 Invoke-SetupCheck $setup
+if ($version -eq '1.3.0-beta.2') {
+    $manifest = Get-Content -LiteralPath "$dir\resources\app\package.json" -Raw | ConvertFrom-Json
+    if ($manifest.version -ne $version -or !(Test-Path "$dir\resources\app\reading.js") -or
+        (Get-Content -LiteralPath "$dir\upgrade-check.md") -ne 'keep this note') { throw 'Beta 1 upgrade failed' }
+    Write-Host 'PASS Beta 1 to Beta 2 in-place upgrade and note preservation'
+}
 if (!(Test-Path "$dir\Voxa Local.exe") -or !(Test-Path "$dir\resources\VoxaKeys.exe") -or !(Test-Path $link)) { throw 'Missing app or shortcut' }
 if ((New-Object -ComObject WScript.Shell).CreateShortcut($link).TargetPath -ne "$dir\Voxa Local.exe") { throw 'Invalid shortcut' }
 $entry = Get-ItemProperty -LiteralPath $key
